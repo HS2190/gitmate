@@ -16,6 +16,7 @@ export function routeTitle(pathname: string, search: string): string {
     return q ? `${q} · 추천 · ${BRAND}` : `추천 · ${BRAND}`
   }
   if (pathname === '/saved') return `담아 둔 자료 · ${BRAND}`
+  if (pathname === '/shared') return `공유받은 목록 · ${BRAND}`
   if (pathname === '/picks') return `미리 정리해 둔 자료 · ${BRAND}`
   const pick = pathname.match(/^\/picks\/(.+)$/)
   if (pick) {

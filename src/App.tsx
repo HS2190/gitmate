@@ -4,6 +4,7 @@ import { Find } from './pages/Find'
 import { Repo } from './pages/Repo'
 import { Picks, PickDetail } from './pages/Picks'
 import { Saved } from './pages/Saved'
+import { Shared } from './pages/Shared'
 import { ScrollToTop } from './components/ScrollToTop'
 import { repoSlugFromUrl } from './lib/format'
 
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/picks/:id" element={<PickDetail />} />
         <Route path="/resource/:id" element={<LegacyResource />} />
         <Route path="/saved" element={<Saved />} />
+        <Route path="/shared" element={<Shared />} />
         <Route path="/analyze" element={<LegacyAnalyze />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

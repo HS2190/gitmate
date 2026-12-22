@@ -1,150 +1,123 @@
 # 깃메이트 (GitMate)
 
-GitHub 자료를 **한국어 핵심 + 내 상황 기준 적용**까지 정리해, 다시 AI에 안 묻게 하는
-포트폴리오용 인터랙티브 프로토타입.
+GitHub에 있는 AI 도구를 한국어로 찾고 바로 쓰게 돕는 웹 서비스입니다.
+디자이너 · 기획자 · 마케터처럼 개발자가 아닌 사람이 영어 문서를 읽다 멈추거나, 다시 AI에 묻지 않아도 되게 만드는 것이 목표입니다.
 
-**방법3(GitHub 주소 입력)만 실시간**이다. 아무 공개 GitHub repo 주소를 넣으면 실제
-README를 GitHub API로 가져와 Claude(Haiku)로 한국어 요약·역할별 적용·막힘을 생성한다.
-나머지(추천·키워드·유사 자료)는 사전 생성 캐시(`src/data/resources.ts`, 10개)를 그대로 쓴다.
-**키가 없거나 실패하면 기존 캐시 매칭으로 우아하게 폴백**하므로, 키 없이도 앱 전체가 정상 동작한다.
+사이트: https://gitmate-navy.vercel.app
 
-## 기술 스택
+![첫 화면](screenshots/01-home-desktop.png)
 
-- Vite + React 18 + TypeScript
-- react-router-dom **HashRouter** (정적 배포 딥링크 대응)
-- 외부 UI 라이브러리 없음 (자체 컴포넌트) · 아이콘은 이모지/인라인 SVG
-- Pretendard(CDN) + 시스템 폰트 폴백
-- 디자인 토큰: CSS 변수(`src/styles/tokens.css`)
+## 무엇을 하나
+
+1. **찾기:** 하려는 일을 적고 역할을 고르면, 그 일에 맞는 도구를 10개씩 추천합니다. 없으면 「다른 10개 추천 받기」로 이어서 찾습니다.
+2. **정리:** 도구를 고르면 한국어 요약, 내 역할에서 쓰는 법, 시작하는 법, 막히는 곳과 넘어가는 법을 보여 줍니다. GitHub 주소를 바로 넣어도 됩니다.
+3. **바로 쓰기:** 웹에서 쓰는 도구는 웹사이트로, 설치하는 도구는 공식 사이트 · 내려받기 페이지로 바로 보냅니다.
+4. **담아 두기 · 공유:** 마음에 드는 도구는 이 브라우저에 담아 두고, 목록을 링크 하나로 보낼 수 있습니다. 로그인은 없습니다.
+
+| 추천 결과 | 자세히 보기 |
+|---|---|
+| ![추천 결과](screenshots/03-results-desktop.png) | ![자세히 보기](screenshots/04-detail-desktop.png) |
+
+| 모바일 추천 | 모바일 자세히 보기 | 담아 둔 자료 |
+|---|---|---|
+| ![모바일 추천](screenshots/05-results-mobile.png) | ![모바일 자세히 보기](screenshots/06-detail-mobile.png) | ![담아 둔 자료](screenshots/07-saved-mobile.png) |
+
+## 추천이 만들어지는 과정
+
+```
+조건(하려는 일 · 역할 · 쓰는 방식)
+  → ① 후보 고르기: Claude가 지금도 관리되는 도구 후보 약 30개와 검색어 4개를 고름
+  → ② GitHub 확인: 후보가 실제로 있는지, 최근에 업데이트됐는지 GitHub API로 확인
+                    + 검색어로 새 도구를 보충
+  → ③ 규칙 거르기: 보관 · 포크 · 2년 넘게 방치 · 별 100개 미만 · 만든 지 30일 안 된 저장소 제외
+  → ④ 판정 · 정리: Claude가 비개발자가 쓸 수 있는지 판정하고 카드 문구를 씀
+                    (개발자용 부품 · 성인물 · 의심 저장소 제외)
+  → 10개씩 보여 주고, 「다른 10개」는 남은 후보와 다음 검색 결과로 이어 감
+```
+
+- AI가 도구 이름을 지어내도 ② 단계에서 걸러집니다. 화면에는 GitHub에서 확인된 저장소만 나옵니다.
+- 같은 조건의 결과는 하루 동안 저장해 두고 다시 씁니다.
+- 「보관됨 · 2년 넘게 업데이트 없음」 같은 안내는 AI가 아니라 서버가 GitHub 정보로 붙입니다.
+
+## 쓰는 횟수와 비용
+
+- **1명 하루 50번:** 추천 받기 · 자세히 보기 정리 한 번이 1번입니다. 한국 시간 0시에 다시 채워집니다.
+- **줄지 않는 경우:** 저장된 결과를 다시 볼 때, AI 호출이 실패했을 때.
+- **전체 하루 상한:** 기본 1,000번(`GLOBAL_DAILY_LIMIT`). 사용자에게는 보이지 않는 안전장치입니다.
+- **모델:** Claude Haiku 5.5. 추천 1번에 약 2~3원, 정리 1번에 약 1~2원입니다(실측, 환율 1,450원).
+- 실제 지출 상한은 Anthropic 콘솔의 월 지출 상한으로 거는 것을 권장합니다.
+
+![하루 한도](screenshots/09-daily-limit-desktop.png)
 
 ## 실행
 
-프론트만 (방법1·2·캐시 유사, 방법3은 폴백):
-
 ```bash
-cd workspace/gitmate/engineer
 npm install
-npm run dev        # 프론트 개발 서버 (기본 http://localhost:5173)
+cp .env.local.example .env.local   # 값 채우기 (.env.local 은 커밋되지 않음)
+
+npm run dev       # 터미널 1: 화면 (http://localhost:5173, /api 는 8787 로 전달)
+npm run dev:api   # 터미널 2: API 서버 (http://localhost:8787, .env.local 을 읽음)
 ```
 
-방법3 실시간 분석까지 로컬 테스트하려면 **두 개를 동시에** 띄운다:
+- `ANTHROPIC_API_KEY`가 없으면 추천 · 정리 대신 「미리 정리해 둔 자료」(10개)로 안내합니다.
+- 확인 명령: `npm run build`(화면 타입 검사 + 빌드), `npm run api:check`(API 타입 검사).
 
-```bash
-npm run dev        # 터미널 1 — 프론트 (vite dev 프록시가 /api → :8787 로 전달)
-npm run dev:api    # 터미널 2 — 로컬 함수 서버 (Node http, :8787, .env.local 읽음)
-```
+## 환경 변수
 
-- `.env.local` 에 `ANTHROPIC_API_KEY` 가 있으면 → 방법3에서 실제 요약이 나온다.
-- 키가 없으면 → 방법3은 `no_key` 폴백으로 캐시 매칭 화면을 보여준다(앱은 정상).
+| 변수 | 필요 | 설명 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | 추천 · 정리에 필요 | 없으면 미리 정리해 둔 자료로 안내 |
+| `ANTHROPIC_MODEL` | | 비우면 `claude-haiku-5-5` |
+| `GITHUB_TOKEN` | 공개 배포에 필요 | 권한 없는 읽기 전용 토큰이면 충분. 없으면 GitHub API가 시간당 60회로 막힘 |
+| `KV_REST_API_URL` · `KV_REST_API_TOKEN` | 공개 배포에 필요 | Upstash Redis(Vercel KV). 없으면 하루 한도 · 저장 결과가 서버가 새로 뜰 때마다 초기화 |
+| `DAILY_LIMIT` · `GLOBAL_DAILY_LIMIT` | | 1명 하루 횟수(기본 50) · 전체 하루 상한(기본 1000) |
 
-```bash
-cp .env.local.example .env.local   # 값 채우기 (키는 커밋되지 않음)
-```
+## 배포 (Vercel)
 
-프로덕션 빌드/미리보기:
+1. 저장소를 Vercel에 연결합니다. `api/` 폴더가 서버리스 함수로, `dist/`가 화면으로 배포됩니다(`vercel.json`).
+2. Settings → Environment Variables에 위 변수를 넣습니다. Preview 환경에도 넣어야 미리보기 주소에서 AI 기능이 돌아갑니다.
+3. Storage에서 KV(Upstash)를 연결합니다.
+4. Anthropic 콘솔에서 월 지출 상한을 겁니다.
 
-```bash
-npm run build      # tsc + vite build (에러 0으로 통과)
-npm run api:check  # 서버리스 함수(api/) 타입 체크 (tsconfig.api.json)
-npm run preview    # 빌드 결과 미리보기
-```
-
-## 방법3 실시간 플로우
-
-```
-온보딩 방법3 입력 → /analyze?url=..&role=..&purpose=..
-   → 로딩 스켈레톤 (스피너 + "AI가 실제 README를 읽고 정리 중")
-   → POST /api/analyze
-        1) url → owner/repo 파싱
-        2) GitHub 공개 API: repo 메타(description·stars·topics) + README(base64 디코드)
-        3) README 정제(배지·HTML·이미지 제거) + 8,000자 컷
-        4) Claude Messages API(fetch 직접 호출) → JSON(요약·적용·막힘·태그)
-   → 성공: ResourceDetail 레이아웃 재사용 + "⚡ 실시간 분석" 뱃지
-   → 실패/폴백: 안내 배너 + "비슷한 캐시 자료로 보기"(→ /similar/lookup)
-```
-
-클라이언트는 같은 세션의 동일 `(url, role, purpose)` 재조회를 `sessionStorage` 캐시로
-처리해 서버(그리고 Claude)를 다시 부르지 않는다.
-
-## 비용 방어 (다층)
-
-1. **IP당 하루 5회** 제한 (`x-real-ip` 기준 — `x-forwarded-for` 첫 값은 위조 가능해 미사용).
-2. **전체 하루 총량 200회** 상한.
-3. **결과 캐싱** — 키 `owner/repo@role@purpose`. 같은 요청은 저장 결과 재사용(Claude 재호출 0).
-4. 저장소: `KV_REST_API_URL`/`KV_REST_API_TOKEN`(Upstash 등)이 있으면 그걸,
-   없으면 **모듈 레벨 Map**(웜 인스턴스 내 best-effort — 콜드스타트 시 초기화됨).
-5. 제한 초과·키 없음·파싱 실패·네트워크 오류 → 명확한 상태코드 + `{fallback:true, reason}` →
-   프론트가 캐시 매칭으로 전환.
-
-> ⚠️ 모듈 레벨 Map 은 서버리스 인스턴스가 바뀌면 초기화될 수 있어 하드 캡이 아니다.
-> **진짜 지출 상한은 [Anthropic 콘솔의 월 지출 상한](https://console.anthropic.com/)에서 설정**하는 것을 권장한다.
-
-## 환경변수
-
-`.env.local.example` 참고. 키는 코드에 하드코딩 금지, `.gitignore` 로 `.env*` 제외.
-
-| 변수 | 필수 | 설명 |
-|------|------|------|
-| `ANTHROPIC_API_KEY` | ✅(실시간용) | 없으면 방법3은 폴백으로 동작 |
-| `ANTHROPIC_MODEL` | | 기본 `claude-haiku-4-5`(빠름·저렴). 깊이 필요 시 `claude-sonnet-4-6` |
-| `GITHUB_TOKEN` | | 넣으면 GitHub API rate limit ↑ (없어도 동작) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | | 넣으면 캐시·rate-limit 이 인스턴스 넘어 공유 |
-
-## Vercel 배포
-
-1. Vercel 에 이 폴더(repo)를 연결한다. `api/` 폴더가 서버리스 함수로 자동 인식되고,
-   정적 프론트(`dist`)와 함께 배포된다(`vercel.json` 참고).
-2. Vercel 대시보드 → Settings → Environment Variables 에 `ANTHROPIC_API_KEY`
-   (필요시 `ANTHROPIC_MODEL`, `GITHUB_TOKEN`)를 넣는다.
-3. 배포한다. 방법3이 실시간으로 동작한다(키 없이 배포해도 앱은 폴백으로 정상 동작).
-4. **Anthropic 콘솔에서 월 지출 상한을 설정**해 비용을 하드 캡으로 방어할 것을 권장한다.
-
-> 정적 배포(GitHub Pages 등)만 할 경우 서버리스 함수가 없으므로 방법3은 항상 폴백이다.
-
-## 라우트 (HashRouter)
+## 화면 주소 (HashRouter)
 
 | 경로 | 화면 |
-|------|------|
-| `/` | 온보딩 — 세 가지 진입(역할·상황 추천 / 키워드 / GitHub 주소) |
-| `/recommend?role=..&tasks=..` | 방법1 추천 리스트 (새로고침으로 재추천) |
-| `/search?q=..` | 방법2 키워드 검색 결과 (빈 상태 포함) |
-| `/resource/:id` | 자료 정리 — 한국어 요약 + 역할별 적용 + 막힘 + GitHub 링크 |
-| `/analyze?url=..&role=..&purpose=..` | **방법3 실시간 분석** — 실제 README를 읽어 AI가 정리(폴백 시 캐시 매칭 유도) |
-| `/similar/:id` | 유사 큐레이션 |
-| `/similar/lookup?url=..` | 방법3 폴백 목적지 — GitHub 주소 캐시 매칭(정확/유사) → 정리 + 유사 자료 |
+|---|---|
+| `/` | 첫 화면: 역할 고르기, 입력칸 하나(하려는 일 · GitHub 주소), 예시 |
+| `/find?q=..&role=..&use=..&free=..&os=..` | 추천 결과: 10개씩 · 다른 10개 · 조건 바꾸기 |
+| `/repo/:owner/:name?q=..&role=..` | 자세히 보기: 실시간 정리 |
+| `/picks` · `/picks/:id` | 미리 정리해 둔 자료 (횟수를 쓰지 않음) |
+| `/saved` | 담아 둔 자료 (이 브라우저에 저장) · 목록 링크 복사 |
+| `/shared?d=..` | 공유받은 목록 (목록 내용이 링크 안에 들어 있음) |
 
-## 정적 배포 (GitHub Pages 등)
-
-`vite.config.ts`의 `base: './'` + HashRouter 조합으로 하위 경로 호스팅에서도
-에셋·딥링크가 깨지지 않는다. `npm run build` 후 `dist/`를 그대로 정적 호스팅에 올리면 된다.
-(GitHub Pages: `dist`를 gh-pages 브랜치로 배포하거나 Actions로 업로드.)
+예전 주소(`/resource/:id`, `/analyze?url=..`)는 새 화면으로 이어집니다.
+해시 라우팅이라 링크 미리보기는 모든 화면이 같은 이미지(`public/og.png`)를 씁니다.
 
 ## 구조
 
 ```
-src/
-  data/        resources.ts (캐시 자료 10개), options.ts (온보딩 선택지)
-  lib/         recommend.ts (추천·검색·URL매칭), criteria.ts (세션/URL 유지),
-               analyzeClient.ts (방법3 실시간 호출 + sessionStorage 캐시)
-  components/   TopBar, Chip, Button, MatchBadge, ResourceCard, ScrollToTop
-  pages/        Onboarding, Recommend, Search, ResourceDetail, Similar, Analyze
-  styles/       tokens.css, global.css
 api/
-  analyze.ts       Vercel 서버리스 핸들러 (POST /api/analyze)
-  _lib/core.ts     순수 분석 로직 (핸들러·로컬 서버가 공유)
-scripts/
-  dev-api.mjs      로컬 함수 서버 (:8787, .env.local 읽음, 동일 core 사용)
-vercel.json        Vercel 배포 설정
-.env.local.example 환경변수 예시
+  recommend.ts · analyze.ts · quota.ts   서버리스 핸들러
+  _lib/
+    recommend.ts   추천: 후보 고르기 → GitHub 확인 → 규칙 거르기 → 판정
+    analyze.ts     자세히 보기 정리
+    claude.ts      Claude 호출 (구조화된 JSON 출력, 거절 처리)
+    github.ts      GitHub 메타 · README · 검색, 거르기 규칙
+    quota.ts       하루 한도 (한국 시간 0시 갱신)
+    kv.ts          Upstash REST, 없으면 메모리
+src/
+  pages/        Home · Find · Repo · Picks · Saved · Shared
+  components/   TopBar · RepoCard · DetailView · LoadingSteps · StateBlock · Button · Chip
+  lib/          api(서버 호출) · store(역할 · 담아 두기) · share(목록 링크) · routes · format
+  data/         resources.ts (미리 정리해 둔 자료 10개)
+  styles/       tokens.css · global.css
+scripts/dev-api.mjs   로컬 API 서버
 ```
 
-## 검증 범위 (정직 고지)
+## 검증 범위
 
-- ✅ **라이브 배포·실호출 검증**: Vercel 배포 후 실제 `ANTHROPIC_API_KEY`로 방법3을
-  end-to-end 확인 — 아무 공개 repo 주소(whisper·excalidraw·tldraw·lucide 등)를 넣으면
-  실제 README 기반 한국어 요약·역할별 적용·막힘이 생성됨(라이선스 등 실무 함정 포착 포함).
-- ✅ **폴백 경로 전부 검증**: 키 없음(`no_key`), 잘못된 주소(`bad_url`), 존재하지 않는
-  repo(`repo_not_found`), IP 하루 5회 초과(`rate_limited_ip`), 파싱 실패(`parse_failed`).
-- ✅ **GitHub 수집 실검증**: repo 메타·README fetch 는 실제 GitHub API 로 동작 확인.
-- ✅ **프론트 렌더 확인**: 온보딩·로딩·폴백·실시간 결과 화면을 헤드리스 브라우저로 캡처, 콘솔 앱 에러 0.
-- ⚠️ **효과 지표는 가설**: "되묻기 0·이탈 감소"는 실사용 데이터로 검증되지 않은 추정이다
-  (관찰·해석·추정을 분리해 과장 없이 설계).
+- **실제 호출로 확인:** 「디자이너 · 사진 화질 키우기」, 「기획자 · 회의 녹음 → 회의록」, 「디자이너 · 무드보드 · 웹에서만」 추천과 다른 10개, 자세히 보기 정리, 저장 결과 다시 보기(횟수 안 줄어듦).
+- **비용 없이 확인:** 키 없음 · 잘못된 주소 안내, 하루 50번째 · 51번째, 실패 시 횟수 되돌림, GitHub 확인 · 거르기 규칙, 목록 링크 복사 → 다른 브라우저에서 열기 → 담기.
+- **화면:** 데스크톱 1440 · 모바일 390에서 전 화면 캡처, 가로 넘침 없음.
+- **한계:** 좁은 주제는 10개가 안 될 수 있고, 찾은 만큼만 보여 줍니다. AI 판정은 경계에 있는 도구에서 가끔 달라집니다. 정리 내용은 원문과 다를 수 있어 화면마다 원문 확인을 안내합니다.
+- **효과는 가설:** 「다시 AI에 묻지 않게 된다」는 실사용 데이터로 검증하지 않은 가설입니다.

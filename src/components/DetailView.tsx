@@ -3,6 +3,7 @@ import { Button } from './Button'
 import type { Pitfall, Price, StartStep, UseType } from '../lib/api'
 import { fmtPlatforms, fmtStars, fmtUpdated, PRICE_LABEL, USE_LABEL } from '../lib/format'
 import { trackEvent } from '../lib/analytics'
+import { useCopy } from '../lib/share'
 import './DetailView.css'
 
 export interface DetailData {
@@ -52,6 +53,11 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
   const updated = data.pushedAt ? fmtUpdated(data.pushedAt) : ''
   const primary = primaryAction(data)
   const repoText = data.repoUrl.replace(/^https?:\/\//, '')
+  const { state: copyState, copy } = useCopy()
+  const shareLink = async () => {
+    const ok = await copy(window.location.href)
+    trackEvent('share_copy', { target: 'repo', ok })
+  }
 
   return (
     <div className="dv">
@@ -170,6 +176,12 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
             GitHub 원문 보기 <span aria-hidden="true">↗</span>
             <span className="sr-only"> (새 창, 영어)</span>
           </a>
+          <button type="button" className="dv__copy" onClick={shareLink}>
+            {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : '링크 복사'}
+          </button>
+          <span className="sr-only" role="status">
+            {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : ''}
+          </span>
         </div>
 
         <p className="dv__note">{note}</p>
