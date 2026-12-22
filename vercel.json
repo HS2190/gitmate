@@ -3,8 +3,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/analyze.ts": {
-      "maxDuration": 30
-    }
+    "api/analyze.ts": { "maxDuration": 60 },
+    "api/recommend.ts": { "maxDuration": 90 },
+    "api/quota.ts": { "maxDuration": 10 }
   }
 }

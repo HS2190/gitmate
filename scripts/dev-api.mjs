@@ -1,56 +1,62 @@
 // ============================================================
-// 로컬 테스트용 최소 API 서버 (Node http, 기본 포트 8787)
-// 동일한 core.ts 로직을 /api/analyze 에 마운트한다.
-// .env.local 을 직접 읽는다(dotenv 의존 없이 최소 파서).
+// 로컬 테스트용 API 서버 (기본 포트 8787)
+// Vercel 과 같은 핸들러(api/*.ts)를 esbuild 로 묶어 그대로 띄운다.
+// .env.local 을 직접 읽는다(dotenv 없이 최소 파서).
 //
-// 실행:  npm run dev:api
-// 프론트(npm run dev)와 동시에 띄우면 vite dev 프록시가
-// /api → http://localhost:8787 로 넘겨준다.
-//
-// 키가 없어도 기동된다. 그 경우 /api/analyze 는 no_key 폴백을 반환하고,
-// 프론트는 캐시 매칭 화면으로 우아하게 전환한다.
+// 실행: npm run dev:api  (프론트 npm run dev 와 함께 띄우면
+//       vite 가 /api 를 http://localhost:8787 로 넘겨 준다)
+// 키가 없어도 뜬다. 그때 추천 · 정리는 no_key 안내를 돌려준다.
 // ============================================================
 
 import http from 'node:http'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const PORT = Number(process.env.DEV_API_PORT) || 8787
 
-// --- .env.local 최소 파서 (dotenv 대체) ---
 function loadEnvLocal() {
   const p = path.join(ROOT, '.env.local')
   if (!fs.existsSync(p)) return
-  const text = fs.readFileSync(p, 'utf-8')
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const eq = trimmed.indexOf('=')
+  for (const line of fs.readFileSync(p, 'utf-8').split('\n')) {
+    const t = line.trim()
+    if (!t || t.startsWith('#')) continue
+    const eq = t.indexOf('=')
     if (eq === -1) continue
-    const key = trimmed.slice(0, eq).trim()
-    let val = trimmed.slice(eq + 1).trim()
-    // 양쪽 따옴표 제거
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
+    const key = t.slice(0, eq).trim()
+    let val = t.slice(eq + 1).trim()
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1)
     }
     if (!(key in process.env)) process.env[key] = val
   }
 }
-
 loadEnvLocal()
 
-// core.ts 를 직접 import (Node 24 타입 스트리핑)
-const { analyze, FALLBACK_STATUS } = await import('../api/_lib/core.ts')
-
-function firstIp(xff) {
-  if (!xff) return '127.0.0.1'
-  return String(xff).split(',')[0].trim() || '127.0.0.1'
+const ROUTES = ['analyze', 'recommend', 'quota']
+const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitmate-api-'))
+await build({
+  entryPoints: ROUTES.map((r) => path.join(ROOT, 'api', `${r}.ts`)),
+  outdir,
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  packages: 'external',
+  outExtension: { '.js': '.mjs' },
+  logLevel: 'warning',
+})
+// 묶은 파일이 node_modules 를 찾을 수 있게 프로젝트 안 경로로 연결한다
+const handlers = {}
+for (const r of ROUTES) {
+  const src = path.join(outdir, `${r}.mjs`)
+  const dst = path.join(ROOT, 'node_modules', '.gitmate-dev', `${r}.mjs`)
+  fs.mkdirSync(path.dirname(dst), { recursive: true })
+  fs.copyFileSync(src, dst)
+  handlers[r] = (await import(pathToFileURL(dst).href + `?t=${Date.now()}`)).default
 }
 
 function readBody(req) {
@@ -69,69 +75,52 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const send = (code, obj) => {
-    res.writeHead(code, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    })
-    res.end(JSON.stringify(obj))
-  }
-
   const url = new URL(req.url, `http://localhost:${PORT}`)
-  if (url.pathname !== '/api/analyze') {
-    send(404, { error: 'Not Found' })
+  const name = url.pathname.replace(/^\/api\//, '')
+  const handler = handlers[name]
+  if (!url.pathname.startsWith('/api/') || !handler) {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Not Found' }))
     return
   }
-  if (req.method !== 'POST') {
-    send(405, { error: 'Method Not Allowed' })
-    return
+  // Vercel 의 req/res 모양을 최소로 흉내 낸다
+  const vreq = {
+    method: req.method,
+    headers: { ...req.headers, 'x-real-ip': '127.0.0.1' },
+    body: req.method === 'POST' ? await readBody(req) : undefined,
   }
-
-  const body = await readBody(req)
-  const input = {
-    url: typeof body.url === 'string' ? body.url : '',
-    role: typeof body.role === 'string' ? body.role : undefined,
-    purpose: typeof body.purpose === 'string' ? body.purpose : undefined,
-    ip: firstIp(req.headers['x-forwarded-for']),
-    env: {
-      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
-      ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-      GITHUB_TOKEN: process.env.GITHUB_TOKEN,
-      KV_REST_API_URL: process.env.KV_REST_API_URL,
-      KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+  let code = 200
+  const vres = {
+    status(c) {
+      code = c
+      return vres
+    },
+    setHeader(n, v) {
+      res.setHeader(n, v)
+    },
+    json(body) {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify(body))
+    },
+    end() {
+      res.writeHead(code)
+      res.end()
     },
   }
-
-  if (!input.url) {
-    send(400, { fallback: true, reason: 'bad_url', message: 'url 이 필요해요.' })
-    return
-  }
-
   try {
-    const result = await analyze(input)
-    if ('fallback' in result) {
-      send(FALLBACK_STATUS[result.reason], result)
-    } else {
-      send(200, result)
-    }
+    await handler(vreq, vres)
   } catch (err) {
-    send(502, {
-      fallback: true,
-      reason: 'network_error',
-      message: '분석 중 오류가 발생했어요.',
-    })
     console.error('[dev-api] error:', err)
+    vres.status(502).json({ fallback: true, reason: 'network_error', message: 'dev 서버 오류' })
   }
 })
 
 server.listen(PORT, () => {
-  const hasKey = Boolean(process.env.ANTHROPIC_API_KEY)
-  console.log(`[dev-api] http://localhost:${PORT}/api/analyze (POST)`)
+  console.log(`[dev-api] http://localhost:${PORT}/api/{${ROUTES.join(',')}}`)
   console.log(
-    hasKey
-      ? `[dev-api] ANTHROPIC_API_KEY 감지됨 — 실시간 분석 활성 (model: ${
-          process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5-20251001'
-        })`
-      : '[dev-api] ANTHROPIC_API_KEY 없음 — 방법3은 폴백(no_key)으로 동작합니다.',
+    process.env.ANTHROPIC_API_KEY
+      ? `[dev-api] 실시간 AI 켜짐 (model: ${process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5'})`
+      : '[dev-api] ANTHROPIC_API_KEY 없음: 추천 · 정리는 no_key 안내로 동작해요.',
   )
+  if (!process.env.GITHUB_TOKEN) console.log('[dev-api] GITHUB_TOKEN 없음: GitHub 확인이 시간당 60회로 제한돼요.')
 })
