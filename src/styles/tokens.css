@@ -22,6 +22,7 @@
   /* 색 — 경고 (막힘) */
   --warn-bg: #fbf3e0;
   --warn-tx: #8a6d1f;
+  --warn-line: #e2dac7;
 
   /* 반경 */
   --r-card: 14px;

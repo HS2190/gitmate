@@ -1,0 +1,152 @@
+.find {
+  max-width: 1080px;
+}
+
+.find__form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--sp-2);
+}
+.find__submit {
+  min-width: 100px;
+}
+
+.find__layout {
+  margin-top: var(--sp-5);
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: var(--sp-7);
+  align-items: start;
+}
+
+.find__filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  position: sticky;
+  top: calc(var(--bar-h) + var(--sp-4));
+}
+.find__grouptitle {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: var(--sp-2);
+}
+.find__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.find__chiprow {
+  display: none;
+}
+
+.find__count {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--sub);
+  margin-bottom: var(--sp-3);
+}
+.find__hidden {
+  font-weight: 400;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.find__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+.find__list .rc {
+  scroll-margin-top: calc(var(--bar-h) + var(--sp-4));
+}
+
+.find__more {
+  margin-top: var(--sp-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+.find__morehint {
+  font-size: 15px;
+  color: var(--sub);
+}
+.find__quota {
+  color: var(--warn-tx);
+}
+
+.find__loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+.find__status {
+  font-size: 15px;
+  color: var(--sub);
+}
+
+.find__note {
+  margin-top: var(--sp-6);
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.sb__link {
+  display: contents;
+}
+
+@media (max-width: 900px) {
+  .find__layout {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: var(--sp-4);
+  }
+  .find__filters {
+    display: none;
+  }
+  .find__chiprow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
+  }
+  .find__roles {
+    padding-top: var(--sp-1);
+  }
+  .find__list {
+    grid-template-columns: 1fr;
+    gap: var(--sp-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .find__form {
+    grid-template-columns: 1fr;
+  }
+  .find__submit {
+    display: none;
+  }
+  .find__more {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .find__morehint {
+    font-size: 13px;
+  }
+}
+
+.repo__loading {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.repo__status {
+  font-size: 15px;
+  color: var(--sub);
+}

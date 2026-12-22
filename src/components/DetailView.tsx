@@ -1,0 +1,179 @@
+import { Link } from 'react-router-dom'
+import { Button } from './Button'
+import type { Pitfall, Price, StartStep, UseType } from '../lib/api'
+import { fmtPlatforms, fmtStars, fmtUpdated, PRICE_LABEL, USE_LABEL } from '../lib/format'
+import { trackEvent } from '../lib/analytics'
+import './DetailView.css'
+
+export interface DetailData {
+  name: string
+  repoUrl: string
+  homepage: string | null
+  releasesUrl: string | null
+  stars?: number
+  pushedAt?: string
+  summary: string[]
+  useType: UseType
+  price: Price
+  platforms: string[]
+  /** 문장 앞에 붙일 역할 (비면 「이렇게 써요」) */
+  role: string
+  fitReason: string
+  startSteps: StartStep[]
+  pitfalls: Pitfall[]
+  notices: string[]
+}
+
+interface DetailViewProps {
+  data: DetailData
+  crumbs: { label: string; to?: string }[]
+  saved: boolean
+  onToggleSave: () => void
+  note: string
+}
+
+/** 「디자이너라면, …」 처럼 역할이 문장 앞에 붙어 오면 뗀다 (제목에 이미 있음) */
+function stripRole(s: string): string {
+  return s.replace(/^[^\s,:]{1,12}(?:\s[^\s,:]{1,8})?(?:이)?라면[,:]?\s*/, '')
+}
+
+function primaryAction(d: DetailData): { label: string; href: string } | null {
+  if (d.useType === 'web' && d.homepage) return { label: '웹사이트에서 바로 쓰기', href: d.homepage }
+  if (d.homepage && (d.useType === 'app' || d.useType === 'plugin'))
+    return { label: '공식 사이트에서 내려받기', href: d.homepage }
+  if (d.releasesUrl && d.useType !== 'code') return { label: '내려받기 페이지 열기', href: d.releasesUrl }
+  if (d.homepage) return { label: '공식 사이트 열기', href: d.homepage }
+  return null
+}
+
+export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailViewProps) {
+  const price = PRICE_LABEL[data.price]
+  const platforms = fmtPlatforms(data.platforms, 4)
+  const updated = data.pushedAt ? fmtUpdated(data.pushedAt) : ''
+  const primary = primaryAction(data)
+  const repoText = data.repoUrl.replace(/^https?:\/\//, '')
+
+  return (
+    <div className="dv">
+      <nav className="dv__crumb" aria-label="이동 경로">
+        {crumbs.map((c, i) => (
+          <span key={i} className="dv__crumbitem">
+            {c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current="page">{c.label}</span>}
+            {i < crumbs.length - 1 && <span aria-hidden="true"> / </span>}
+          </span>
+        ))}
+      </nav>
+
+      <article className="dv__card">
+        <header className="dv__head">
+          <h1 className="dv__name">{data.name}</h1>
+          <p className="dv__meta">
+            {repoText}
+            {data.stars !== undefined && (
+              <>
+                {' · '}
+                <span className="star" aria-hidden="true">★</span> {fmtStars(data.stars)}
+              </>
+            )}
+            {updated && ` · ${updated}`}
+          </p>
+        </header>
+
+        {data.notices.length > 0 && (
+          <div className="dv__notice" role="note">
+            {data.notices.map((n) => (
+              <p key={n}>{n}</p>
+            ))}
+          </div>
+        )}
+
+        <div className="dv__summary">
+          {data.summary.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </div>
+
+        <ul className="dv__tags" aria-label="쓰는 방식과 비용">
+          <li className={`tag${data.useType === 'code' ? ' tag--warn' : ''}`}>{USE_LABEL[data.useType]}</li>
+          {price && <li className="tag">{price}</li>}
+          {platforms && <li className="tag">{platforms}</li>}
+        </ul>
+
+        {data.fitReason && (
+          <section className="dv__section">
+            <h2 className="dv__h2 dv__h2--accent">{data.role ? `${data.role}라면` : '이렇게 써요'}</h2>
+            <p className="dv__fit">{stripRole(data.fitReason)}</p>
+          </section>
+        )}
+
+        {data.startSteps.length > 0 && (
+          <section className="dv__section">
+            <h2 className="dv__h2">시작하는 법</h2>
+            <ol className="dv__steps">
+              {data.startSteps.map((s, i) => (
+                <li key={i}>
+                  <span className="dv__num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <span className="dv__steptext">
+                    {s.title && <strong>{s.title}</strong>}
+                    <span>{s.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {data.pitfalls.length > 0 && (
+          <section className="dv__warn" role="note" aria-labelledby="dv-warn">
+            <span className="dv__warnicon" aria-hidden="true">
+              ⚠
+            </span>
+            <div className="dv__warnbody">
+              <h2 id="dv-warn" className="dv__warntitle">
+                여기서 막힐 수 있어요
+              </h2>
+              {data.pitfalls.map((p, i) => (
+                <div key={i} className="dv__pit">
+                  <p>{p.problem}</p>
+                  {p.workaround && <p className="dv__way">넘어가는 법: {p.workaround}</p>}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <div className="dv__actions">
+          {primary && (
+            <a
+              href={primary.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn--primary btn--lg"
+              onClick={() => trackEvent('outbound_click', { target: 'primary', label: primary.label })}
+            >
+              {primary.label} <span aria-hidden="true">↗</span>
+              <span className="sr-only"> (새 창)</span>
+            </a>
+          )}
+          <Button variant="secondary" size="lg" aria-pressed={saved} onClick={onToggleSave}>
+            {saved ? '담아 뒀어요' : '담아 두기'}
+          </Button>
+          <a
+            href={data.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="dv__gh"
+            onClick={() => trackEvent('outbound_click', { target: 'github' })}
+          >
+            GitHub 원문 보기 <span aria-hidden="true">↗</span>
+            <span className="sr-only"> (새 창, 영어)</span>
+          </a>
+        </div>
+
+        <p className="dv__note">{note}</p>
+      </article>
+    </div>
+  )
+}

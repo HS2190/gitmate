@@ -45,23 +45,27 @@
   color: var(--sub);
 }
 
-.topbar__aside {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  justify-content: flex-end;
+.topbar__link {
   font-size: 13px;
+  color: var(--sub);
+  white-space: nowrap;
+  padding: var(--sp-2) 0;
+}
+.topbar__link strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.topbar__link:hover {
+  color: var(--ink);
 }
 
 @media (max-width: 480px) {
   .topbar__inner {
     padding: 0 var(--sp-4);
-    flex-wrap: wrap;
-    min-height: auto;
-    padding-top: var(--sp-3);
-    padding-bottom: var(--sp-3);
-    gap: var(--sp-2);
+    min-height: 52px;
+  }
+  .topbar__name {
+    font-size: 16px;
   }
   .topbar__tag {
     display: none;

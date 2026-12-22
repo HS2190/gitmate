@@ -20,6 +20,17 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
 }
 
 h1,
@@ -89,4 +100,36 @@ input {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---- 입력칸 ---- */
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  font-size: 16px; /* iOS 확대 방지 */
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctrl);
+  transition: border-color 0.14s ease;
+}
+.input::placeholder {
+  color: var(--mut);
+}
+.input:hover {
+  border-color: var(--mut);
+}
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+.input[aria-invalid='true'] {
+  border-color: var(--warn-tx);
+}
+
+.star {
+  color: var(--mut);
+  font-size: 0.95em;
 }

@@ -1,0 +1,25 @@
+.picks {
+  max-width: 1080px;
+}
+.picks__title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.picks__lead {
+  margin-top: var(--sp-2);
+  color: var(--sub);
+}
+.picks__list {
+  margin-top: var(--sp-5);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .picks__list {
+    grid-template-columns: 1fr;
+    gap: var(--sp-3);
+  }
+}

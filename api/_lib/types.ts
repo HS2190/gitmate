@@ -42,7 +42,7 @@ export interface RecCard extends RepoBasics {
   useType: UseType
   price: Price
   platforms: Platform[]
-  /** 조심할 점 (없으면 빈 문자열) */
+  /** 조심할 점, 칩에 들어갈 짧은 말 (없으면 빈 문자열) */
   caution: string
 }
 
