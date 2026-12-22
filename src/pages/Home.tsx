@@ -22,12 +22,12 @@ export function Home() {
     setRole(r)
   }
 
-  const go = (value: string) => {
+  const go = (value: string, source: 'typed' | 'example' = 'typed') => {
     const v = value.trim()
     if (looksLikeRepoUrl(v)) {
       const slug = repoSlugFromUrl(v)
       if (slug) {
-        trackEvent('search_submit', { mode: 'url', role })
+        trackEvent('search_submit', { mode: 'url', role, source })
         navigate(repoPath(slug, '', role))
         return
       }
@@ -37,7 +37,7 @@ export function Home() {
       return
     }
     setRole(role)
-    trackEvent('search_submit', { mode: 'recommend', role })
+    trackEvent('search_submit', { mode: 'recommend', role, source })
     navigate(findPath({ q: v, role }))
   }
 
@@ -110,7 +110,7 @@ export function Home() {
           </h2>
           <div className="home__chips">
             {EXAMPLES.map((ex) => (
-              <Chip key={ex} label={ex} onClick={() => go(ex)} />
+              <Chip key={ex} label={ex} onClick={() => go(ex, 'example')} />
             ))}
           </div>
         </section>

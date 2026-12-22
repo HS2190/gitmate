@@ -52,3 +52,12 @@ export function trackEvent(name: string, params?: Record<string, unknown>): void
   if (typeof window === 'undefined' || !window.gtag) return
   window.gtag('event', name, params ?? {})
 }
+
+/** 추천 · 정리가 실패했을 때: 하루 한도면 quota_reached, 나머지는 load_error (from = 어디서) */
+export function trackFallback(reason: string, from: 'results' | 'more' | 'detail'): void {
+  if (reason === 'rate_limited_ip' || reason === 'rate_limited_global') {
+    trackEvent('quota_reached', { from, reason })
+  } else {
+    trackEvent('load_error', { from, reason })
+  }
+}

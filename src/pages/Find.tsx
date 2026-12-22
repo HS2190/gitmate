@@ -20,7 +20,7 @@ import {
 import { ROLES, isRole, getRole, setRole, isSaved, toggleSaved, useSaved, type Role } from '../lib/store'
 import { looksLikeRepoUrl, myOs, repoSlugFromUrl } from '../lib/format'
 import { easeFor, findPath, readFind, repoPath, type FindParams } from '../lib/routes'
-import { trackEvent } from '../lib/analytics'
+import { trackEvent, trackFallback } from '../lib/analytics'
 import './Find.css'
 
 interface ListState {
@@ -29,6 +29,9 @@ interface ListState {
   hasMore: boolean
   suggestEase?: Ease
   quota?: Quota
+  /** 카드마다 몇 번째 묶음에서 왔는지 (1 = 처음 10개) */
+  pageOf?: Record<string, number>
+  pages?: number
 }
 
 type Phase =
@@ -118,6 +121,8 @@ export function Find() {
     setStep(0)
     setStreaming(true)
     const got: RecCard[] = []
+    const t0 = performance.now()
+    let firstSent = false
     requestRecommend(
       { query: params.q, role: serverRole(role), ease, offset: 0, seen: [] },
       {
@@ -126,6 +131,10 @@ export function Find() {
         card: (c) => {
           if (got.some((g) => g.slug === c.slug)) return
           got.push(c)
+          if (!firstSent) {
+            firstSent = true
+            trackEvent('first_card', { role, from: 'results', ms: Math.round(performance.now() - t0) })
+          }
           setList({ items: [...got], nextOffset: got.length, hasMore: false })
           setPhase({ kind: 'ready' })
         },
@@ -135,6 +144,7 @@ export function Find() {
       .then((res) => {
         setStreaming(false)
         if (isFallback(res)) {
+          trackFallback(res.reason, 'results')
           // 몇 개라도 받았으면 받은 것까지는 보여 준다
           if (got.length) {
             setList({ items: [...got], nextOffset: got.length, hasMore: true, quota: res.quota })
@@ -144,12 +154,19 @@ export function Find() {
         }
         const known = new Set(got.map((g) => g.slug.toLowerCase()))
         const items = [...got, ...res.items.filter((i) => !known.has(i.slug.toLowerCase()))]
+        const ms = Math.round(performance.now() - t0)
+        // 저장된 결과를 바로 받은 경우는 첫 카드 시간도 여기서 남긴다
+        if (!firstSent && items.length) trackEvent('first_card', { role, from: 'results', ms })
+        trackEvent('results_done', { role, from: 'results', count: items.length, ms })
+        if (!items.length) trackEvent('results_empty', { role, suggest: res.suggestEase ?? 'none' })
         const next: ListState = {
           items,
           nextOffset: res.nextOffset,
           hasMore: res.hasMore,
           suggestEase: res.suggestEase,
           quota: res.quota,
+          pageOf: Object.fromEntries(items.map((i) => [i.slug, 1])),
+          pages: 1,
         }
         setList(next)
         sessionSet(key, next)
@@ -175,12 +192,14 @@ export function Find() {
   const loadMore = async () => {
     if (!list || more.loading || streaming) return
     setMore({ loading: true })
-    trackEvent('more_click', { role, count: list.items.length })
+    trackEvent('more_click', { role, count: list.items.length, page: (list.pages ?? 1) + 1 })
     const base = list.items
     const known = new Set(base.map((i) => i.slug.toLowerCase()))
     const visibleBefore = base.filter((i) => matches(i, params)).length
     const got: RecCard[] = []
     let scrolled = false
+    const t0 = performance.now()
+    const page = (list.pages ?? 1) + 1
     const res = await requestRecommend(
       { query: params.q, role: serverRole(role), ease, offset: list.nextOffset, seen: base.map((i) => i.slug) },
       {
@@ -193,7 +212,9 @@ export function Find() {
             scrolled = true
             firstNewRef.current = visibleBefore
           }
-          setList((cur) => (cur ? { ...cur, items: [...base, ...got] } : cur))
+          setList((cur) =>
+            cur ? { ...cur, items: [...base, ...got], pageOf: { ...(cur.pageOf ?? {}), [c.slug]: page } } : cur,
+          )
         },
       },
     ).catch(() => null)
@@ -202,17 +223,22 @@ export function Find() {
       return
     }
     if (isFallback(res)) {
+      trackFallback(res.reason, 'more')
       setMore({ loading: false, fallback: res })
       return
     }
     const added = res.items.filter((i) => !known.has(i.slug.toLowerCase()))
     if (!scrolled && added.some((i) => matches(i, params))) firstNewRef.current = visibleBefore
+    const newItems = [...got, ...added]
+    trackEvent('results_done', { role, from: 'more', page, count: newItems.length, ms: Math.round(performance.now() - t0) })
     const next: ListState = {
-      items: [...base, ...got, ...added],
+      items: [...base, ...newItems],
       nextOffset: res.nextOffset,
       hasMore: res.hasMore,
       suggestEase: res.suggestEase,
       quota: res.quota,
+      pageOf: { ...(list.pageOf ?? {}), ...Object.fromEntries(newItems.map((i) => [i.slug, page])) },
+      pages: page,
     }
     setList(next)
     sessionSet(key, next)
@@ -409,7 +435,7 @@ export function Find() {
                   })
                   trackEvent('save_toggle', { on, from: 'card' })
                 }}
-                onOpen={() => trackEvent('detail_open', { from: 'card' })}
+                onOpen={() => trackEvent('detail_open', { from: 'card', page: list?.pageOf?.[item.slug] ?? 1 })}
               />
             ))}
             {/* 다음 카드가 올 자리 */}

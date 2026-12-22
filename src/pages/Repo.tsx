@@ -14,7 +14,7 @@ const DETAIL_STEPS: Step[] = [
 import { isFallback, requestAnalyze, sessionGet, sessionSet, type AnalyzeResult, type Fallback } from '../lib/api'
 import { getRole, isRole, isSaved, toggleSaved, useSaved } from '../lib/store'
 import { findPath } from '../lib/routes'
-import { trackEvent } from '../lib/analytics'
+import { trackEvent, trackFallback } from '../lib/analytics'
 import { FallbackView, displayRole, serverRole } from './Find'
 
 const NOTE = 'AI가 GitHub 소개 문서를 읽고 정리했어요. 원문과 다를 수 있으니 설치 전에 한 번 더 확인해 주세요.'
@@ -46,6 +46,7 @@ export function Repo() {
     requestAnalyze({ url: `https://github.com/${slug}`, role: serverRole(role), intent: q }, ctrl.signal)
       .then((res) => {
         if (isFallback(res)) {
+          trackFallback(res.reason, 'detail')
           setFallback(res)
           return
         }

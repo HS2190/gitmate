@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { TopBar } from '../components/TopBar'
 import { Button } from '../components/Button'
@@ -15,6 +15,10 @@ export function Shared() {
   const { search } = useLocation()
   const items = useMemo(() => decodeList(new URLSearchParams(search).get('d')), [search])
   useSaved()
+  // 공유 링크로 들어온 사람 (깨진 링크도 count 0으로 남김)
+  useEffect(() => {
+    trackEvent('shared_open', { count: items?.length ?? 0, ok: Boolean(items) })
+  }, [items])
 
   if (!items) {
     return (
