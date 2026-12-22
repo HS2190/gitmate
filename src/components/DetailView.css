@@ -207,3 +207,19 @@
     padding-left: 0;
   }
 }
+
+/* 자세히 보기가 열릴 때: 위에서부터 차례로 올라옴 */
+.dv__card > * {
+  animation: gm-rise var(--dur-enter) var(--ease-out) backwards;
+}
+.dv__card > :nth-child(2) { animation-delay: calc(1 * var(--stagger)); }
+.dv__card > :nth-child(3) { animation-delay: calc(2 * var(--stagger)); }
+.dv__card > :nth-child(4) { animation-delay: calc(3 * var(--stagger)); }
+.dv__card > :nth-child(5) { animation-delay: calc(4 * var(--stagger)); }
+.dv__card > :nth-child(6) { animation-delay: calc(5 * var(--stagger)); }
+.dv__card > :nth-child(n + 7) { animation-delay: calc(6 * var(--stagger)); }
+/* 글자가 바뀌는 버튼 (복사함 · 담아 둠) */
+.dv__swap {
+  display: inline-block;
+  animation: gm-tick var(--dur-fade) var(--ease-out) both;
+}

@@ -102,16 +102,23 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify(body))
     },
-    end() {
-      res.writeHead(code)
-      res.end()
+    end(chunk) {
+      if (!res.headersSent) res.writeHead(code)
+      res.end(chunk)
+    },
+    writeHead(c, headers) {
+      res.writeHead(c, headers)
+    },
+    write(chunk) {
+      return res.write(chunk)
     },
   }
   try {
     await handler(vreq, vres)
   } catch (err) {
     console.error('[dev-api] error:', err)
-    vres.status(502).json({ fallback: true, reason: 'network_error', message: 'dev 서버 오류' })
+    if (!res.headersSent) vres.status(502).json({ fallback: true, reason: 'network_error', message: 'dev 서버 오류' })
+    else res.end()
   }
 })
 

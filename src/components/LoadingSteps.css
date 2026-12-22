@@ -8,40 +8,77 @@
   gap: var(--sp-4);
 }
 .ls__item {
+  position: relative;
   display: flex;
   gap: var(--sp-3);
   align-items: flex-start;
 }
+/* 단계 사이 세로 줄: 끝난 단계까지 위에서 아래로 차오름 */
+.ls__item:not(:last-child)::before,
+.ls__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 8.25px;
+  top: 24px;
+  width: 1.5px;
+  height: calc(100% - 22px + var(--sp-4));
+  border-radius: 1px;
+  background: var(--line);
+}
+.ls__item:not(:last-child)::after {
+  background: var(--accent);
+  transform-origin: top;
+  transform: scaleY(0);
+  transition: transform 480ms var(--ease-out);
+}
+.ls__item--done:not(:last-child)::after {
+  transform: scaleY(1);
+}
 .ls__mark {
+  position: relative;
   flex-shrink: 0;
   width: 18px;
   height: 18px;
   margin-top: 2px;
   border-radius: 50%;
   border: 1.5px solid var(--line);
+  background: var(--bg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--accent);
+  color: #fff;
+  transition: background var(--dur-fade) ease, border-color var(--dur-fade) ease;
 }
+/* 지금 단계: 빠르게 도는 테두리 (빨리 돌수록 덜 기다리는 느낌) */
+.ls__item--now .ls__mark {
+  border-color: var(--accent-weak);
+}
+.ls__item--now .ls__mark::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  animation: gm-spin 0.75s linear infinite;
+}
+/* 끝난 단계: 채워지며 체크가 튀어나옴 */
 .ls__item--done .ls__mark {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
-  font-size: 12px;
 }
-.ls__item--now .ls__mark {
-  border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-weak);
-  animation: ls-pulse 1.4s ease-in-out infinite;
+.ls__check {
+  animation: ls-check 280ms var(--ease-out) both;
 }
-@keyframes ls-pulse {
-  50% {
-    box-shadow: 0 0 0 7px var(--accent-weak);
+@keyframes ls-check {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
   }
+}
+.ls__title {
+  transition: color var(--dur-fade) ease;
 }
 .ls__text {
   display: flex;
@@ -59,6 +96,7 @@
 .ls__detail {
   font-size: 13px;
   color: var(--sub);
+  animation: gm-tick var(--dur-fade) var(--ease-out) both;
 }
 
 .skel-list {
@@ -67,6 +105,7 @@
   gap: var(--sp-3);
 }
 .skel {
+  animation: gm-fade var(--dur-enter) ease backwards;
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   padding: var(--sp-4);

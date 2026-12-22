@@ -150,3 +150,20 @@
   font-size: 15px;
   color: var(--sub);
 }
+
+/* 처음 10개를 받는 중: 카드 아래에 다음 카드 자리 + 안내 */
+.find__streaming {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.find__streaming .find__morehint {
+  text-align: center;
+}
+
+/* 개수가 바뀔 때 숫자만 살짝 올라오며 바뀜 */
+.find__num {
+  display: inline-block;
+  color: var(--ink);
+  animation: gm-tick var(--dur-fade) var(--ease-out) both;
+}

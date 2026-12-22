@@ -13,7 +13,9 @@ export interface VercelRes {
   status(code: number): VercelRes
   setHeader(name: string, value: string): void
   json(body: unknown): void
-  end(): void
+  end(chunk?: string): void
+  writeHead(code: number, headers?: Record<string, string>): void
+  write(chunk: string): boolean
 }
 
 function headerVal(v: string | string[] | undefined): string | undefined {
@@ -62,4 +64,31 @@ export function sendError(res: VercelRes): void {
     reason: 'network_error',
     message: '연결이 불안정해요. 잠시 후 다시 시도해 주세요.',
   })
+}
+
+/**
+ * 한 줄에 JSON 하나씩(NDJSON) 흘려보내는 응답. 첫 줄을 쓸 때 헤더를 보낸다.
+ * 아무것도 쓰지 않았으면 started=false 라 보통 JSON 응답(send)으로 끝낼 수 있다.
+ */
+export function ndjson(res: VercelRes) {
+  let started = false
+  return {
+    get started() {
+      return started
+    },
+    line(obj: unknown) {
+      if (!started) {
+        started = true
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Accel-Buffering': 'no',
+        })
+      }
+      res.write(JSON.stringify(obj) + '\n')
+    },
+    end() {
+      res.end()
+    },
+  }
 }

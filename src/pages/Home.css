@@ -82,3 +82,12 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* 처음 들어왔을 때: 제목부터 차례로 올라옴 */
+.home > * {
+  animation: gm-rise 420ms var(--ease-out) backwards;
+}
+.home > :nth-child(2) { animation-delay: 60ms; }
+.home > :nth-child(3) { animation-delay: 120ms; }
+.home > :nth-child(4) { animation-delay: 180ms; }
+.home > :nth-child(n + 5) { animation-delay: 240ms; }

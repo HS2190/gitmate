@@ -13,8 +13,12 @@
   background: var(--bg);
   color: var(--sub);
   border: 1px solid var(--line);
-  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease,
+    transform var(--dur-press) var(--ease-out);
   min-height: 38px;
+}
+.chip--btn:active {
+  transform: scale(0.96);
 }
 
 .chip--btn:hover {

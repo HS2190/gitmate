@@ -4,7 +4,13 @@ import { TopBar } from '../components/TopBar'
 import { Button } from '../components/Button'
 import { DetailView } from '../components/DetailView'
 import { StateBlock } from '../components/StateBlock'
-import { SkeletonCards } from '../components/LoadingSteps'
+import { LoadingSteps, SkeletonCards, type Step } from '../components/LoadingSteps'
+
+const DETAIL_STEPS: Step[] = [
+  { title: '소개 문서 읽기', detail: 'GitHub에 있는 설명을 읽고 있어요' },
+  { title: '내 역할에 맞게 고르기', detail: '어디에 쓰면 좋을지 보고 있어요' },
+  { title: '시작하는 법 정리하기', detail: '순서와 막힐 만한 곳을 적고 있어요' },
+]
 import { isFallback, requestAnalyze, sessionGet, sessionSet, type AnalyzeResult, type Fallback } from '../lib/api'
 import { getRole, isRole, isSaved, toggleSaved, useSaved } from '../lib/store'
 import { findPath } from '../lib/routes'
@@ -77,10 +83,11 @@ export function Repo() {
       )
   } else if (!data) {
     body = (
-      <div className="repo__loading">
+      <div className="repo__loading enter">
         <p role="status" className="repo__status">
           {name} 소개 문서를 읽고 정리하고 있어요. 10초쯤 걸려요
         </p>
+        <LoadingSteps steps={DETAIL_STEPS} at={[0, 2.5, 6]} />
         <SkeletonCards count={2} />
       </div>
     )

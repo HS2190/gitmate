@@ -15,6 +15,7 @@ import {
   type Fallback,
   type Quota,
   type RecCard,
+  type RecommendStage,
 } from '../lib/api'
 import { ROLES, isRole, getRole, setRole, isSaved, toggleSaved, useSaved, type Role } from '../lib/store'
 import { looksLikeRepoUrl, myOs, repoSlugFromUrl } from '../lib/format'
@@ -34,6 +35,8 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'ready' }
   | { kind: 'error'; fallback: Fallback }
+
+const STAGE_STEP: Record<RecommendStage, number> = { checking: 1, judging: 2 }
 
 const USE_OPTIONS: { value: Ease; label: string }[] = [
   { value: 'web', label: '웹에서 바로' },
@@ -80,9 +83,15 @@ export function Find() {
   const [list, setList] = useState<ListState | null>(() => sessionGet<ListState>(key))
   const [phase, setPhase] = useState<Phase>(() => (sessionGet<ListState>(key) ? { kind: 'ready' } : { kind: 'loading' }))
   const [more, setMore] = useState<{ loading: boolean; fallback?: Fallback }>({ loading: false })
+  // 처음 10개를 받는 중 (카드가 하나씩 도착) · 서버가 알려 준 단계
+  const [streaming, setStreaming] = useState(false)
+  const [step, setStep] = useState(0)
   const [text, setText] = useState(params.q)
   const [rolesOpen, setRolesOpen] = useState(false)
   const firstNewRef = useRef<number | null>(null)
+  // 이미 화면에 그린 카드 (새로 들어오는 카드만 등장 움직임 · 순서 지연을 준다)
+  const drawnRef = useRef<{ key: string; slugs: Set<string> }>({ key, slugs: new Set() })
+  if (drawnRef.current.key !== key) drawnRef.current = { key, slugs: new Set() }
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   useSaved() // 담아 두기 표시를 다시 그리기 위해 구독
@@ -106,14 +115,37 @@ export function Find() {
     setList(null)
     setPhase({ kind: 'loading' })
     setMore({ loading: false })
-    requestRecommend({ query: params.q, role: serverRole(role), ease, offset: 0, seen: [] }, ctrl.signal)
+    setStep(0)
+    setStreaming(true)
+    const got: RecCard[] = []
+    requestRecommend(
+      { query: params.q, role: serverRole(role), ease, offset: 0, seen: [] },
+      {
+        stage: (st) => setStep((cur) => Math.max(cur, STAGE_STEP[st])),
+        // 카드가 하나 써지면 바로 보여 준다
+        card: (c) => {
+          if (got.some((g) => g.slug === c.slug)) return
+          got.push(c)
+          setList({ items: [...got], nextOffset: got.length, hasMore: false })
+          setPhase({ kind: 'ready' })
+        },
+      },
+      ctrl.signal,
+    )
       .then((res) => {
+        setStreaming(false)
         if (isFallback(res)) {
-          setPhase({ kind: 'error', fallback: res })
+          // 몇 개라도 받았으면 받은 것까지는 보여 준다
+          if (got.length) {
+            setList({ items: [...got], nextOffset: got.length, hasMore: true, quota: res.quota })
+            setMore({ loading: false, fallback: res })
+          } else setPhase({ kind: 'error', fallback: res })
           return
         }
+        const known = new Set(got.map((g) => g.slug.toLowerCase()))
+        const items = [...got, ...res.items.filter((i) => !known.has(i.slug.toLowerCase()))]
         const next: ListState = {
-          items: res.items,
+          items,
           nextOffset: res.nextOffset,
           hasMore: res.hasMore,
           suggestEase: res.suggestEase,
@@ -141,16 +173,30 @@ export function Find() {
   }, [list])
 
   const loadMore = async () => {
-    if (!list || more.loading) return
+    if (!list || more.loading || streaming) return
     setMore({ loading: true })
     trackEvent('more_click', { role, count: list.items.length })
-    const res = await requestRecommend({
-      query: params.q,
-      role: serverRole(role),
-      ease,
-      offset: list.nextOffset,
-      seen: list.items.map((i) => i.slug),
-    }).catch(() => null)
+    const base = list.items
+    const known = new Set(base.map((i) => i.slug.toLowerCase()))
+    const visibleBefore = base.filter((i) => matches(i, params)).length
+    const got: RecCard[] = []
+    let scrolled = false
+    const res = await requestRecommend(
+      { query: params.q, role: serverRole(role), ease, offset: list.nextOffset, seen: base.map((i) => i.slug) },
+      {
+        // 새 카드가 오는 대로 아래에 붙인다. 첫 카드가 보이면 그 자리로 이동
+        card: (c) => {
+          if (known.has(c.slug.toLowerCase())) return
+          known.add(c.slug.toLowerCase())
+          got.push(c)
+          if (!scrolled && matches(c, params)) {
+            scrolled = true
+            firstNewRef.current = visibleBefore
+          }
+          setList((cur) => (cur ? { ...cur, items: [...base, ...got] } : cur))
+        },
+      },
+    ).catch(() => null)
     if (!res) {
       setMore({ loading: false })
       return
@@ -159,17 +205,15 @@ export function Find() {
       setMore({ loading: false, fallback: res })
       return
     }
-    const known = new Set(list.items.map((i) => i.slug.toLowerCase()))
     const added = res.items.filter((i) => !known.has(i.slug.toLowerCase()))
-    const visibleBefore = list.items.filter((i) => matches(i, params)).length
+    if (!scrolled && added.some((i) => matches(i, params))) firstNewRef.current = visibleBefore
     const next: ListState = {
-      items: [...list.items, ...added],
+      items: [...base, ...got, ...added],
       nextOffset: res.nextOffset,
       hasMore: res.hasMore,
       suggestEase: res.suggestEase,
       quota: res.quota,
     }
-    if (added.some((i) => matches(i, params))) firstNewRef.current = visibleBefore
     setList(next)
     sessionSet(key, next)
     setMore({ loading: false })
@@ -214,6 +258,13 @@ export function Find() {
   }
 
   const visible = list ? list.items.filter((i) => matches(i, params)) : []
+  // 한 번에 여러 장이 들어오면(모아 둔 결과 · 조건 바꿈) 45ms씩 차례로. 스트리밍은 한 장씩이라 바로
+  const order = new Map<string, number>()
+  let nNew = 0
+  for (const i of visible) if (!drawnRef.current.slugs.has(i.slug)) order.set(i.slug, Math.min(nNew++, 8))
+  useEffect(() => {
+    for (const i of visible) drawnRef.current.slugs.add(i.slug)
+  })
   const hiddenCount = list ? list.items.length - visible.length : 0
   const who = displayRole(role)
 
@@ -278,12 +329,12 @@ export function Find() {
   let body: ReactNode
   if (phase.kind === 'loading') {
     body = (
-      <div className="find__loading">
+      <div className="find__loading enter">
         <p className="find__status" role="status">
           {who ? `${who} · ` : ''}
-          {params.q}에 맞는 도구를 찾고 있어요. 10~20초쯤 걸려요
+          {params.q}에 맞는 도구를 찾고 있어요. 찾는 대로 하나씩 보여 드려요
         </p>
-        <LoadingSteps />
+        <LoadingSteps step={step} />
         <SkeletonCards />
       </div>
     )
@@ -319,7 +370,10 @@ export function Find() {
     body = (
       <>
         <h1 className="find__count">
-          {who ? `${who}에게` : '나에게'} 맞는 도구 {visible.length}개
+          {who ? `${who}에게` : '나에게'} 맞는 도구{' '}
+          <span key={visible.length} className="find__num">
+            {visible.length}개
+          </span>
           {hiddenCount > 0 && <span className="find__hidden"> · 조건에 안 맞는 {hiddenCount}개는 숨겼어요</span>}
         </h1>
         {visible.length > 0 ? (
@@ -327,6 +381,7 @@ export function Find() {
             {visible.map((item) => (
               <RepoCard
                 key={item.slug}
+                order={order.get(item.slug)}
                 data={{
                   to: repoPath(item.slug, params.q, role),
                   name: item.name,
@@ -357,6 +412,8 @@ export function Find() {
                 onOpen={() => trackEvent('detail_open', { from: 'card' })}
               />
             ))}
+            {/* 다음 카드가 올 자리 */}
+            {streaming && <SkeletonCards count={1} />}
           </div>
         ) : (
           <StateBlock
@@ -367,18 +424,25 @@ export function Find() {
           />
         )}
 
-        {more.fallback ? (
+        {streaming ? (
+          <div className="find__streaming enter-fade">
+            <p className="find__morehint" role="status">
+              더 찾고 있어요 · 지금 {list.items.length}개
+            </p>
+          </div>
+        ) : more.fallback ? (
           <FallbackView compact fallback={more.fallback} onRetry={loadMore} onFocusInput={() => inputRef.current?.focus()} />
         ) : list.hasMore ? (
-          <div className="find__more">
-            <p className="find__morehint">
-              {more.loading ? '다른 도구를 찾고 있어요. 10~20초쯤 걸려요' : '여기 없으면 다른 도구를 더 찾아 드려요'}
+          <div className="find__more enter-fade">
+            <p key={more.loading ? 'l' : 'r'} className="find__morehint enter-fade">
+              {more.loading ? '다른 도구를 찾고 있어요. 찾는 대로 아래에 붙여 드려요' : '여기 없으면 다른 도구를 더 찾아 드려요'}
               {!more.loading && list.quota && list.quota.remaining <= 10 && (
                 <span className="find__quota"> · 오늘 {list.quota.remaining}번 남았어요</span>
               )}
             </p>
             <Button variant="secondary" size="lg" onClick={loadMore} disabled={more.loading} aria-busy={more.loading}>
-              {more.loading ? '찾는 중…' : '다른 10개 추천 받기'}
+              {more.loading && <span className="spin" aria-hidden="true" />}
+              {more.loading ? '찾는 중' : '다른 10개 추천 받기'}
             </Button>
           </div>
         ) : (

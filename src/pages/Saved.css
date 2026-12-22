@@ -114,3 +114,7 @@
 .saved__add:hover {
   color: var(--accent);
 }
+
+.saved__row {
+  animation: gm-rise var(--dur-enter) var(--ease-out) backwards;
+}

@@ -51,4 +51,12 @@
   /* 레이아웃 */
   --maxw: 1080px;
   --bar-h: 60px;
+
+  /* 움직임 — 들어오는 것은 빠르게 시작해 부드럽게 멈춘다 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 160ms; /* 누를 때 */
+  --dur-fade: 220ms; /* 글자 · 상태 바뀜 */
+  --dur-enter: 320ms; /* 카드 · 블록 들어옴 */
+  --stagger: 45ms; /* 여러 개가 함께 들어올 때 간격 */
 }

@@ -83,6 +83,8 @@ input {
   max-width: var(--maxw);
   margin: 0 auto;
   padding: var(--sp-6) var(--sp-5) var(--sp-8);
+  /* 화면을 옮길 때 툭 바뀌지 않게 */
+  animation: gm-fade 200ms ease backwards;
 }
 @media (max-width: 480px) {
   .page {
@@ -95,9 +97,52 @@ input {
   flex-direction: column;
 }
 
+/* ---- 움직임 공통 ---- */
+@keyframes gm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes gm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes gm-tick {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes gm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 블록이 화면에 들어올 때 */
+.enter {
+  animation: gm-rise var(--dur-enter) var(--ease-out) both;
+}
+.enter-fade {
+  animation: gm-fade var(--dur-fade) ease both;
+}
+/* 버튼 안 작은 돌림 표시 (기다리는 중) */
+.spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  opacity: 0.7;
+  animation: gm-spin 0.7s linear infinite;
+}
+
+/* 움직임 줄이기: 위치 이동은 없애고, 순서 지연도 없앤다 */
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
 }

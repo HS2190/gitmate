@@ -164,7 +164,9 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
             </a>
           )}
           <Button variant="secondary" size="lg" aria-pressed={saved} onClick={onToggleSave}>
-            {saved ? '담아 뒀어요' : '담아 두기'}
+            <span key={saved ? 'on' : 'off'} className="dv__swap">
+              {saved ? '담아 뒀어요' : '담아 두기'}
+            </span>
           </Button>
           <a
             href={data.repoUrl}
@@ -177,7 +179,9 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
             <span className="sr-only"> (새 창, 영어)</span>
           </a>
           <button type="button" className="dv__copy" onClick={shareLink}>
-            {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : '링크 복사'}
+            <span key={copyState} className="dv__swap">
+              {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : '링크 복사'}
+            </span>
           </button>
           <span className="sr-only" role="status">
             {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : ''}

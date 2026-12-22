@@ -1,14 +1,16 @@
 // ============================================================
 // 자동 추천 — 조건으로 찾으면 10개, 「다른 10개」를 누르면 새 10개.
 //
-// 한 번 찾을 때(라운드):
-//   1) AI(사서)가 조건에 맞는 GitHub 자료 후보 약 20개 + 영어 검색어 2개를 고른다
-//   2) GitHub 에서 실제로 있는지 · 보관됐는지 · 최근 업데이트를 확인한다(무료)
+// 한 번 찾을 때:
+//   1) AI(사서)가 조건에 맞는 GitHub 자료 후보 15~20개 + 영어 검색어 4개를 고른다
+//   2) 후보 이름이 하나 써질 때마다 바로 GitHub 에서 확인한다(무료, AI 가 쓰는 동안 같이)
 //      검색어로 새로 나온 도구를 조금 보충한다(무료)
 //   3) 규칙으로 거른다(방치 · 포크 · 별 부풀린 새 저장소 등)
-//   4) AI 가 남은 자료를 판정하고 카드 문구를 쓴다
+//   4) AI 가 후보를 판정하고 카드 문구를 쓴다. 후보를 몇 묶음으로 나눠 동시에 판정하고,
+//      카드가 하나 써지면 바로 화면에 보낸다(스트리밍). 10개가 차면 모두 멈춘다.
+//      판정하지 않은 후보는 「다른 10개」에서 먼저 쓴다
 //      (개발자용 부품 · 성인물 · 의심 저장소 · 조건과 무관한 자료는 뺀다)
-// 라운드 하나 = 하루 한도 1회. 결과는 조건별로 하루 동안 모아 두고,
+// 요청 하나 = 하루 한도 1회. 결과는 조건별로 하루 동안 모아 두고,
 // 이미 모은 결과로 보여 줄 수 있으면 AI 를 부르지 않는다(한도도 안 씀).
 // ============================================================
 
@@ -16,7 +18,7 @@ import type { ServerEnv } from './env.js'
 import { getKV } from './kv.js'
 import { consume, readQuota } from './quota.js'
 import { fetchRepoMeta, passesRules, searchRepos, type RepoMeta } from './github.js'
-import { askJson, oneOf, str, strList, tidyKo } from './claude.js'
+import { oneOf, str, strList, streamItems, streamJsonWithList, tidyKo } from './claude.js'
 import {
   EASES,
   FITS,
@@ -54,6 +56,8 @@ interface Pool {
   tried: string[]
   rounds: number
   exhausted: boolean
+  /** 찾았지만 아직 판정하지 않은 후보 (10개가 차서 멈춘 경우). 다음에 먼저 판정 */
+  pending: RepoMeta[]
 }
 
 const EASE_TEXT: Record<Ease, string> = {
@@ -92,6 +96,7 @@ interface Picks {
   searchQueries: string[]
 }
 
+const MAX_PICKS = 26
 const SLUG_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/
 
 function validatePicks(raw: unknown): Picks | null {
@@ -112,7 +117,8 @@ const JUDGE_SYSTEM = `당신은 비개발자(디자이너 · 기획자 등)에�
 - keep=false: 개발자가 코드에 넣어 쓰는 부품(사용자가 코드 OK라고 하지 않은 경우), 성인물, 게임 핵 · 크랙 · 미끼 문구 같은 의심 저장소, 링크만 모은 목록, 하려는 일을 할 수 없는 자료.
 - 주 기능이 아니어도 하려는 일을 실제로 할 수 있으면 keep=true, fit=check로 남기고 fitReason에 어떤 기능으로 하는지 씁니다.
 - 설치 범위 조건이 있으면 그보다 어려운 자료는 keep=false.
-- score: 조건에 맞는 정도 0~100.
+- [후보] 순서대로 판정합니다.
+- keep=false 인 자료는 oneLine · fitReason · caution 을 빈 문자열로 둡니다(쓰지 않음).
 
 카드 문구 (존댓말 ~요, 짧고 쉬운 말, 대시(—) 쓰지 않기, 지어내지 않기)
 - oneLine: 무엇을 하는 도구인지 한 문장.
@@ -136,7 +142,6 @@ const JUDGE_SCHEMA = {
         required: [
           'repo',
           'keep',
-          'score',
           'oneLine',
           'fitReason',
           'fit',
@@ -148,7 +153,6 @@ const JUDGE_SCHEMA = {
         properties: {
           repo: { type: 'string' },
           keep: { type: 'boolean' },
-          score: { type: 'integer' },
           oneLine: { type: 'string' },
           fitReason: { type: 'string' },
           fit: { type: 'string', enum: [...FITS] },
@@ -165,7 +169,6 @@ const JUDGE_SCHEMA = {
 interface Judged {
   repo: string
   keep: boolean
-  score: number
   oneLine: string
   fitReason: string
   fit: RecCard['fit']
@@ -187,7 +190,6 @@ function validateJudged(raw: unknown): Judged[] | null {
     return {
       repo: str(o.repo, 120),
       keep: o.keep === true,
-      score: typeof o.score === 'number' ? o.score : 0,
       oneLine: tidyKo(str(o.oneLine, 160)),
       fitReason: tidyKo(str(o.fitReason, 200)),
       fit: oneOf(o.fit, FITS, 'check'),
@@ -222,23 +224,67 @@ ${list}
 // ---- 라운드 ----------------------------------------------------
 
 /** 로컬에서 GM_DEBUG=1 일 때만 라운드 과정을 찍는다 */
+function timing(data: Record<string, number>) {
+  // 로컬 측정용 (GM_TIMING=1)
+  if (process.env.GM_TIMING === '1') console.log('[timing] ' + JSON.stringify(data))
+}
+
 function debug(label: string, data: unknown) {
   if (process.env.GM_DEBUG === '1') console.log(`[recommend] ${label}`, JSON.stringify(data, null, 1))
 }
 
-type RoundResult = { ok: true; added: RecCard[]; tried: string[] } | { ok: false; reason: 'refused' | 'parse_failed' | 'network_error' | 'no_key' }
+type Fail = 'refused' | 'parse_failed' | 'network_error' | 'no_key'
 
-async function runRound(
+/** 화면에 단계 · 카드를 바로 보낼 때 쓰는 통로 (없으면 다 모아서 한 번에 응답) */
+export interface RecommendEmit {
+  stage(stage: 'checking' | 'judging'): void
+  card(card: RecCard): void
+}
+
+// 1) 후보 고르기 → 2) GitHub 확인 + 검색 보충 → 3) 규칙으로 거르기
+async function gather(
   env: ServerEnv,
   role: string,
   query: string,
   ease: Ease | null,
   exclude: Set<string>,
   round: number,
-): Promise<RoundResult> {
+  emit: RecommendEmit | undefined,
+  /** 규칙을 통과한 후보가 하나 확인될 때마다 (판정을 바로 시작할 수 있게) */
+  onVerified: (m: RepoMeta) => void,
+): Promise<{ ok: true; verified: number; tried: string[] } | { ok: false; reason: Fail }> {
+  const t0 = Date.now()
   const excludeList = [...exclude].slice(-150)
   const today = new Date().toISOString().slice(0, 10)
-  const picks = await askJson(env, {
+  // 후보 이름이 써지는 대로 GitHub 확인을 시작하고, 통과하면 바로 판정으로 넘긴다
+  const named: string[] = []
+  const tried = new Set<string>()
+  const seenSlug = new Set<string>()
+  const jobs: Promise<void>[] = []
+  let verified = 0
+  let firstNameAt = 0
+  const accept = (m: RepoMeta | null) => {
+    if (!m) return
+    const key = m.slug.toLowerCase()
+    tried.add(key)
+    if (exclude.has(key) || seenSlug.has(key)) return
+    seenSlug.add(key)
+    if (!passesRules(m) || verified >= 28) return
+    verified++
+    onVerified(m)
+  }
+  const check = (slug: string) => {
+    const key = slug.toLowerCase()
+    if (exclude.has(key) || named.some((n) => n.toLowerCase() === key) || named.length >= MAX_PICKS) return
+    if (!firstNameAt) {
+      firstNameAt = Date.now() - t0
+      emit?.stage('checking')
+    }
+    named.push(slug)
+    tried.add(key)
+    jobs.push(fetchRepoMeta(slug, env).then(accept, () => undefined))
+  }
+  const picks = await streamJsonWithList(env, {
     system: PICK_SYSTEM,
     user: `오늘 날짜: ${today}
 
@@ -250,86 +296,161 @@ async function runRound(
 [제외]
 ${excludeList.join(', ') || '(없음)'}
 
-후보를 최대 30개 고르세요.`,
+후보를 20~25개 고르세요. 조건에 가장 잘 맞는 것부터 씁니다.`,
     schema: PICK_SCHEMA,
-    maxTokens: 3000,
+    maxTokens: 2400,
     validate: validatePicks,
+    listKey: 'candidates',
+    onString: (raw) => {
+      const slug = raw.replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, '')
+      if (SLUG_RE.test(slug)) check(slug)
+    },
   })
-  if (!picks.ok) return picks
-
-  const fresh = (slug: string) => !exclude.has(slug.toLowerCase())
-  const named = [...new Set(picks.data.candidates.filter(fresh))].slice(0, 30)
-
-  // 2) GitHub 확인 + 검색 보충 (병렬)
-  const [metas, found] = await Promise.all([
-    Promise.all(named.map((s) => fetchRepoMeta(s, env))),
-    // 라운드마다 검색 결과의 다음 페이지를 본다 (같은 결과 반복 방지)
-    Promise.all(picks.data.searchQueries.map((q) => searchRepos(q, env, 8, round + 1))),
-  ])
-  const tried = new Set<string>(named.map((s) => s.toLowerCase()))
-  const bySlug = new Map<string, RepoMeta>()
-  for (const m of [...metas, ...found.flat()]) {
-    if (!m) continue
-    const key = m.slug.toLowerCase()
-    tried.add(key)
-    if (exclude.has(key) || bySlug.has(key)) continue
-    // 3) 규칙으로 거르기
-    if (passesRules(m)) bySlug.set(key, m)
+  if (!picks.ok) {
+    await Promise.all(jobs)
+    return picks
   }
-  const verified = [...bySlug.values()].slice(0, 30)
-  debug('round', {
-    named,
-    missing: named.filter((n, i) => !metas[i]),
-    failedRules: [...metas, ...found.flat()]
-      .filter((m): m is RepoMeta => !!m && !passesRules(m))
-      .map((m) => `${m.slug}(★${m.stars}, ${m.pushedAt.slice(0, 10)}${m.archived ? ', archived' : ''})`),
-    searched: found.flat().map((m) => m.slug),
-    verified: verified.map((m) => m.slug),
-  })
-  if (!verified.length) return { ok: true, added: [], tried: [...tried] }
+  const t1 = Date.now()
+  emit?.stage('checking')
+  // 스트림에서 못 잡은 이름이 있으면(드묾) 마저 확인
+  for (const slug of picks.data.candidates) check(slug)
+  // 검색으로 보충 — 라운드마다 다음 페이지를 본다 (같은 결과 반복 방지). AI 가 고른 후보 뒤에
+  const found = await Promise.all(picks.data.searchQueries.map((q) => searchRepos(q, env, 8, round + 1)))
+  await Promise.all(jobs)
+  for (const m of found.flat()) accept(m)
+  timing({ pick: t1 - t0, firstName: firstNameAt, githubAfterPick: Date.now() - t1, named: named.length, verified })
+  debug('round', { named, searched: found.flat().map((m) => m.slug) })
+  return { ok: true, verified, tried: [...tried] }
+}
 
-  // 4) 판정 · 카드 문구
-  const judged = await askJson(env, {
+function toCard(m: RepoMeta, j: Judged): RecCard {
+  return {
+    slug: m.slug,
+    name: m.name,
+    repoUrl: m.htmlUrl,
+    homepage: m.homepage,
+    descEn: m.descEn,
+    stars: m.stars,
+    topics: m.topics,
+    pushedAt: m.pushedAt,
+    license: m.license,
+    oneLine: j.oneLine,
+    fitReason: j.fitReason,
+    fit: j.fit,
+    useType: j.useType,
+    price: j.price,
+    platforms: j.platforms,
+    caution: j.caution,
+  }
+}
+
+// 4) 판정 · 카드 문구 — 카드가 하나 써질 때마다 onCard. need 개가 차면 멈추고,
+//    판정하지 못한 후보는 leftover 로 돌려준다(다음 「다른 10개」에서 먼저 판정).
+async function judge(
+  env: ServerEnv,
+  metas: RepoMeta[],
+  role: string,
+  query: string,
+  ease: Ease | null,
+  /** true 를 돌려주면 (10개가 다 찼으면) 이 묶음을 멈춘다 */
+  onCard: (card: RecCard) => boolean,
+  signal?: AbortSignal,
+): Promise<{ ok: true; added: number; judgedAll: boolean; leftover: RepoMeta[] } | { ok: false; reason: Fail }> {
+  const t0 = Date.now()
+  let firstAt = 0
+  const bySlug = new Map(metas.map((m) => [m.slug.toLowerCase(), m]))
+  const judged = new Set<string>()
+  const used = new Set<string>()
+  let added = 0
+  const res = await streamItems<Judged>(env, {
     system: JUDGE_SYSTEM,
-    user: judgePrompt(verified, role, query, ease),
+    user: judgePrompt(metas, role, query, ease),
     schema: JUDGE_SCHEMA,
     maxTokens: 12000,
-    validate: validateJudged,
+    parseItem: (raw) => validateJudged({ items: [raw] })?.[0] ?? null,
+    onItem: (j) => {
+      const key = j.repo.toLowerCase()
+      judged.add(key)
+      const m = bySlug.get(key)
+      if (!m || used.has(key)) return false
+      if (!j.keep || !j.oneLine || !j.fitReason) return false
+      if (ease === 'web' && j.useType !== 'web') return false
+      // 코드를 다뤄도 된다고 하지 않았으면 코드가 필요한 자료는 뺀다
+      if (ease !== 'code' && (j.useType === 'code' || j.fit === 'dev_only')) return false
+      used.add(key)
+      added++
+      if (!firstAt) firstAt = Date.now() - t0
+      return onCard(toCard(m, j))
+    },
+    signal,
   })
-  if (!judged.ok) return judged
+  if (!res.ok) return res
+  const leftover = metas.filter((m) => !judged.has(m.slug.toLowerCase()))
+  timing({ judge: Date.now() - t0, firstCard: firstAt, batch: metas.length, judged: judged.size, added, stopped: res.stopped ? 1 : 0, leftover: leftover.length })
+  // 끝까지 썼는데 빠진 후보는 (AI 가 건너뜀) 버린다. 멈춘 경우에만 남은 후보를 다음에 쓴다
+  return { ok: true, added, judgedAll: !res.stopped, leftover: res.stopped ? leftover : [] }
+}
 
-  debug('judged', judged.data.map((j) => `${j.repo} keep=${j.keep} ${j.score} ${j.useType}`))
-  const added: RecCard[] = []
-  const seen = new Set<string>()
-  for (const j of judged.data
-    .filter((x) => x.keep && x.oneLine && x.fitReason)
-    .sort((a, b) => b.score - a.score)) {
-    const m = bySlug.get(j.repo.toLowerCase())
-    if (!m || seen.has(m.slug.toLowerCase())) continue
-    if (ease === 'web' && j.useType !== 'web') continue
-    // 코드를 다뤄도 된다고 하지 않았으면 코드가 필요한 자료는 뺀다
-    if (ease !== 'code' && (j.useType === 'code' || j.fit === 'dev_only')) continue
-    seen.add(m.slug.toLowerCase())
-    added.push({
-      slug: m.slug,
-      name: m.name,
-      repoUrl: m.htmlUrl,
-      homepage: m.homepage,
-      descEn: m.descEn,
-      stars: m.stars,
-      topics: m.topics,
-      pushedAt: m.pushedAt,
-      license: m.license,
-      oneLine: j.oneLine,
-      fitReason: j.fitReason,
-      fit: j.fit,
-      useType: j.useType,
-      price: j.price,
-      platforms: j.platforms,
-      caution: j.caution,
-    })
+/**
+ * 후보를 묶음으로 나눠 동시에 판정한다. 후보가 들어오는 대로 묶음이 차면 바로 시작하고,
+ * need 개가 차면 모든 묶음을 멈춘다. 첫 묶음은 작게(빨리 시작), 그다음은 7개씩.
+ */
+const FIRST_BATCH = 5
+const BATCH = 7
+type JudgeOut = { ok: true; added: number; judgedAll: boolean; leftover: RepoMeta[] } | { ok: false; reason: Fail }
+function makeJudger(
+  env: ServerEnv,
+  role: string,
+  query: string,
+  ease: Ease | null,
+  need: number,
+  onCard: (card: RecCard) => void,
+  emit?: RecommendEmit,
+) {
+  const t0 = Date.now()
+  const ctrl = new AbortController()
+  const buf: RepoMeta[] = []
+  const runs: Promise<JudgeOut>[] = []
+  const launched: RepoMeta[][] = []
+  let added = 0
+  const take = (card: RecCard) => {
+    if (added >= need) return true
+    added++
+    onCard(card)
+    if (added >= need) ctrl.abort()
+    return added >= need
   }
-  return { ok: true, added, tried: [...tried] }
+  const launch = (n: number) => {
+    const b = buf.splice(0, n)
+    if (!b.length) return
+    if (!launched.length) emit?.stage('judging')
+    launched.push(b)
+    runs.push(judge(env, b, role, query, ease, take, ctrl.signal))
+  }
+  return {
+    add(m: RepoMeta) {
+      buf.push(m)
+      if (ctrl.signal.aborted) return
+      const size = launched.length ? BATCH : FIRST_BATCH
+      if (buf.length >= size) launch(size)
+    },
+    async finish(): Promise<JudgeOut | { ok: false; reason: Fail; retry: RepoMeta[] }> {
+      if (!ctrl.signal.aborted) while (buf.length) launch(BATCH)
+      const results = await Promise.all(runs)
+      const oks = results.filter((r): r is Extract<JudgeOut, { ok: true }> => r.ok)
+      const firstFail = results.find((r): r is Extract<JudgeOut, { ok: false }> => !r.ok)
+      timing({ judgeAll: Date.now() - t0, batches: launched.length, added })
+      // 하나도 판정하지 못했으면 실패. 실패한 묶음 · 시작 못 한 후보는 다음에 다시 판정
+      if (!oks.length && firstFail) return { ok: false, reason: firstFail.reason, retry: [...launched.flat(), ...buf] }
+      const failed = results.flatMap((r, i) => (r.ok ? [] : launched[i]))
+      return {
+        ok: true,
+        added,
+        judgedAll: oks.every((r) => r.judgedAll) && !failed.length && !buf.length,
+        leftover: [...oks.flatMap((r) => r.leftover), ...failed, ...buf],
+      }
+    },
+  }
 }
 
 // ---- 진입점 ----------------------------------------------------
@@ -343,14 +464,18 @@ function normQuery(q: string): string {
   return q.toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
-function slice(pool: Pool, offset: number) {
-  const items = pool.cards.slice(offset, offset + PAGE_SIZE)
-  const nextOffset = offset + items.length
-  const hasMore = pool.cards.length > nextOffset || !pool.exhausted
-  return { items, nextOffset, hasMore }
+/** 아직 안 본 자료 중 앞의 10개. nextOffset 은 예전 화면 호환용 */
+function slice(pool: Pool, unseen: RecCard[]) {
+  const items = unseen.slice(0, PAGE_SIZE)
+  const hasMore = unseen.length > PAGE_SIZE || !pool.exhausted
+  return { items, nextOffset: pool.cards.length - unseen.length + items.length, hasMore }
 }
 
-export async function recommend(input: RecommendInput): Promise<RecommendResult | Fallback> {
+/** 요청 한 번에 판정을 몇 번까지 할지. 두 번째는 처음에 너무 적게(3개 미만) 나왔을 때만 */
+const MAX_PASSES = 2
+const ENOUGH_FIRST = 3
+
+export async function recommend(input: RecommendInput, emit?: RecommendEmit): Promise<RecommendResult | Fallback> {
   const { env, ip } = input
   const query = cleanLabel(input.query, 80)
   if (query.replace(/\s/g, '').length < 2) return fail('bad_query')
@@ -360,26 +485,31 @@ export async function recommend(input: RecommendInput): Promise<RecommendResult 
   if (!env.ANTHROPIC_API_KEY) return fail('no_key')
 
   const kv = getKV(env)
-  const poolKey = `gm:rec:v1:${role}@${ease ?? '-'}@${normQuery(query)}`
-  let pool: Pool = { cards: [], tried: [], rounds: 0, exhausted: false }
+  const poolKey = `gm:rec:v2:${role}@${ease ?? '-'}@${normQuery(query)}`
+  let pool: Pool = { cards: [], tried: [], rounds: 0, exhausted: false, pending: [] }
   const saved = await kv.get(poolKey).catch(() => null)
   if (saved) {
     try {
-      pool = JSON.parse(saved) as Pool
+      const p = JSON.parse(saved) as Partial<Pool>
+      pool = { cards: p.cards ?? [], tried: p.tried ?? [], rounds: p.rounds ?? 0, exhausted: !!p.exhausted, pending: p.pending ?? [] }
     } catch {
       /* 새로 모은다 */
     }
   }
-  if (!saved && Array.isArray(input.seen)) {
-    pool.tried = input.seen
-      .filter((s): s is string => typeof s === 'string' && SLUG_RE.test(s))
-      .slice(0, 100)
-      .map((s) => s.toLowerCase())
-  }
+  // 「다른 10개」는 화면에 이미 있는 자료(seen)를 빼고 고른다. 순번(offset)만 믿으면
+  // 서버에 모아 둔 목록과 화면 목록이 어긋났을 때(동시 요청 · 하루 지남) 본 자료가 다시 온다.
+  const seen = new Set(
+    (Array.isArray(input.seen) ? input.seen : [])
+      .filter((x): x is string => typeof x === 'string' && SLUG_RE.test(x))
+      .slice(0, 300)
+      .map((x) => x.toLowerCase()),
+  )
+  // 예전 화면(순번만 보냄)과도 맞춘다
+  if (!seen.size && offset > 0) for (const c of pool.cards.slice(0, offset)) seen.add(c.slug.toLowerCase())
+  const unseen = () => pool.cards.filter((c) => !seen.has(c.slug.toLowerCase()))
 
-  if (pool.cards.length >= offset + PAGE_SIZE || pool.exhausted || pool.rounds >= MAX_ROUNDS) {
-    if (pool.rounds >= MAX_ROUNDS) pool.exhausted = true
-    const s = slice(pool, offset)
+  if (unseen().length >= PAGE_SIZE || pool.exhausted) {
+    const s = slice(pool, unseen())
     return {
       items: s.items,
       nextOffset: s.nextOffset,
@@ -394,26 +524,78 @@ export async function recommend(input: RecommendInput): Promise<RecommendResult 
   const q = await consume(kv, ip, env)
   if (!q.ok) return fail(q.reason, { quota: q.quota })
 
-  const exclude = new Set<string>([
-    ...pool.tried,
-    ...pool.cards.map((c) => c.slug.toLowerCase()),
-  ])
-  const round = await runRound(env, role, query, ease, exclude, pool.rounds)
-  if (!round.ok) {
-    await q.refund()
-    return fail(round.reason, { quota: await readQuota(kv, ip, env) })
+  // 모아 둔 것 중 아직 안 본 자료부터 바로 보낸다
+  const startCount = unseen().length
+  let sent = 0
+  for (const c of unseen()) {
+    emit?.card(c)
+    sent++
+  }
+  const onCard = (card: RecCard) => {
+    pool.cards.push(card)
+    if (seen.has(card.slug.toLowerCase()) || sent >= PAGE_SIZE) return
+    sent++
+    emit?.card(card)
   }
 
-  pool.rounds += 1
-  pool.tried = [...new Set([...pool.tried, ...round.tried])].slice(-300)
-  pool.cards.push(...round.added)
-  // 한 라운드에서 새 자료가 3개도 안 나오면 이 조건으로는 더 찾기 어렵다고 본다
-  if (round.added.length < 3 || pool.rounds >= MAX_ROUNDS) pool.exhausted = true
+  let firstError: Fail | null = null
+  for (let pass = 0; pass < MAX_PASSES && unseen().length < PAGE_SIZE; pass++) {
+    if (pass > 0 && unseen().length - startCount >= ENOUGH_FIRST) break
+    const judger = makeJudger(env, role, query, ease, PAGE_SIZE - unseen().length, onCard, emit)
+    let freshRound = false
+    let any = false
+    if (pool.pending.length) {
+      // 지난번에 판정하지 못한 후보부터
+      for (const m of pool.pending.splice(0)) {
+        if (!seen.has(m.slug.toLowerCase())) judger.add(m)
+      }
+      any = true
+    } else if (pool.rounds < MAX_ROUNDS) {
+      const exclude = new Set<string>([...pool.tried, ...pool.cards.map((c) => c.slug.toLowerCase()), ...seen])
+      // 후보 고르기 · GitHub 확인 · 판정이 겹쳐서 돈다
+      const g = await gather(env, role, query, ease, exclude, pool.rounds, emit, (m) => judger.add(m))
+      if (!g.ok) {
+        firstError ??= g.reason
+        const j = await judger.finish()
+        if (j.ok) pool.pending = [...j.leftover, ...pool.pending].slice(0, 40)
+        else if ('retry' in j) pool.pending = [...j.retry, ...pool.pending].slice(0, 40)
+        break
+      }
+      pool.rounds += 1
+      pool.tried = [...new Set([...pool.tried, ...g.tried])].slice(-300)
+      freshRound = true
+      any = g.verified > 0
+    } else {
+      pool.exhausted = true
+      break
+    }
+    const j = await judger.finish()
+    if (!any) {
+      if (freshRound) pool.exhausted = true
+      break
+    }
+    if (!j.ok) {
+      firstError ??= j.reason
+      if ('retry' in j) pool.pending = [...j.retry, ...pool.pending].slice(0, 40)
+      break
+    }
+    pool.pending = [...j.leftover, ...pool.pending].slice(0, 40)
+    // 새로 찾은 후보를 끝까지 판정했는데 3개도 안 나오면 이 조건으로는 더 찾기 어렵다
+    if (freshRound && j.judgedAll && j.added < 3 && !pool.pending.length) {
+      pool.exhausted = true
+      break
+    }
+  }
+  if (pool.rounds >= MAX_ROUNDS && !pool.pending.length) pool.exhausted = true
+
+  const gotNew = unseen().length > startCount
+  if (firstError && !gotNew) {
+    await q.refund()
+    return fail(firstError, { quota: await readQuota(kv, ip, env) })
+  }
   await kv.set(poolKey, JSON.stringify(pool), DAY_SECONDS).catch(() => undefined)
 
-  // 모아 둔 목록이 사라진 뒤(하루 지남 · 서버 재시작) 이어 보기라면 새 목록의 처음부터
-  // 보여 준다. 이미 본 자료는 seen 으로 빠져 있어 겹치지 않는다.
-  const s = slice(pool, saved ? offset : 0)
+  const s = slice(pool, unseen())
   return {
     items: s.items,
     nextOffset: s.nextOffset,

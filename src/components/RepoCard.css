@@ -3,6 +3,10 @@
   border-radius: var(--r-card);
   background: var(--bg);
   box-shadow: var(--shadow-sm);
+  /* 카드가 도착하면 아래에서 살짝 올라오며 나타남. 여러 장이면 --d 순서대로 */
+  animation: gm-rise var(--dur-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--d, 0) * var(--stagger));
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.24s var(--ease-out);
   padding: var(--sp-4) var(--sp-4) var(--sp-3);
   display: flex;
   flex-direction: column;
@@ -94,4 +98,25 @@
 }
 .rc__more:hover {
   text-decoration: underline;
+}
+
+/* 마우스가 있는 화면에서만: 올리면 살짝 떠오름 */
+@media (hover: hover) and (pointer: fine) {
+  .rc:hover {
+    border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
+}
+.rc__more span[aria-hidden] {
+  display: inline-block;
+  transition: transform 0.2s var(--ease-out);
+}
+.rc__more:hover span[aria-hidden] {
+  transform: translateX(3px);
+}
+/* 담아 두기 ↔ 담아 뒀어요 바뀔 때 */
+.rc__savetext {
+  display: inline-block;
+  animation: gm-tick var(--dur-fade) var(--ease-out) both;
 }

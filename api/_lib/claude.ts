@@ -1,6 +1,7 @@
 // ============================================================
 // Claude 호출 — 공식 SDK, Claude Haiku 5.5.
-// - 생각 깊이는 effort 'low' (짧은 정리 · 판정 작업이라 비용 · 속도 우선)
+// - 생각은 끈다(thinking disabled, effort 'low'). 후보 고르기 · 카드 쓰기 · 정리는
+//   깊이 생각할 일이 아니라서 속도를 먼저 본다. Haiku 5.5 는 effort high 이하에서 끌 수 있다.
 // - 응답은 JSON 스키마로 강제 (output_config.format)
 // - 거절(stop_reason 'refusal')은 서버 쪽 대체가 없으므로 직접 처리
 // ============================================================
@@ -35,6 +36,26 @@ function client(apiKey: string): Anthropic {
   return cached.client
 }
 
+function params(model: string, opts: { system: string; user: string; schema: Record<string, unknown>; maxTokens: number }) {
+  return {
+    model,
+    max_tokens: opts.maxTokens,
+    system: opts.system,
+    messages: [{ role: 'user' as const, content: opts.user }],
+    thinking: { type: 'disabled' as const },
+    output_config: {
+      effort: 'low' as const,
+      format: { type: 'json_schema' as const, schema: opts.schema },
+    },
+  }
+}
+
+function logUsage(stop: string | null, usage: { input_tokens: number; output_tokens: number }, extra = '') {
+  if (process.env.GM_DEBUG === '1' || process.env.GM_TIMING === '1') {
+    console.log(`[claude] ${stop} in=${usage.input_tokens} out=${usage.output_tokens}${extra}`)
+  }
+}
+
 export async function askJson<T>(env: ServerEnv, opts: AskOptions<T>): Promise<AskResult<T>> {
   if (!env.ANTHROPIC_API_KEY) return { ok: false, reason: 'no_key' }
   const model = env.ANTHROPIC_MODEL || DEFAULT_MODEL
@@ -43,22 +64,11 @@ export async function askJson<T>(env: ServerEnv, opts: AskOptions<T>): Promise<A
   const once = async (): Promise<AskResult<T>> => {
     let res: Anthropic.Message
     try {
-      res = await c.messages.create({
-        model,
-        max_tokens: opts.maxTokens,
-        system: opts.system,
-        messages: [{ role: 'user', content: opts.user }],
-        output_config: {
-          effort: 'low',
-          format: { type: 'json_schema', schema: opts.schema },
-        },
-      })
+      res = await c.messages.create(params(model, opts))
     } catch {
       return { ok: false, reason: 'network_error' }
     }
-    if (process.env.GM_DEBUG === '1') {
-      console.log(`[claude] ${res.stop_reason} in=${res.usage.input_tokens} out=${res.usage.output_tokens}`)
-    }
+    logUsage(res.stop_reason, res.usage)
     if (res.stop_reason === 'refusal') return { ok: false, reason: 'refused' }
     const text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
@@ -98,4 +108,181 @@ export function oneOf<T extends string>(v: unknown, allowed: readonly T[], d: T)
 /** 대시(—)로 문장을 잇지 않는다는 문구 기준에 맞춰 정리 */
 export function tidyKo(s: string): string {
   return s.replace(/\s*[—–]\s*/g, ', ').replace(/`/g, '').trim()
+}
+
+// ---- 목록을 하나씩 받기 (스트리밍) ------------------------------
+// 응답 JSON 이 { "items": [ {...}, {...} ] } 모양일 때, 항목 하나가 다 써지는 즉시
+// onItem 으로 넘긴다. onItem 이 true 를 돌려주면 그 자리에서 멈춘다(남은 글은 안 씀).
+
+/** 글자를 받는 대로 넣으면, 다 닫힌 items[] 항목의 JSON 글을 돌려준다 */
+export class ItemScanner {
+  private buf = ''
+  private pos = 0
+  private depth = 0
+  private inStr = false
+  private esc = false
+  private start = -1
+
+  feed(chunk: string): string[] {
+    this.buf += chunk
+    const out: string[] = []
+    for (; this.pos < this.buf.length; this.pos++) {
+      const ch = this.buf[this.pos]
+      if (this.inStr) {
+        if (this.esc) this.esc = false
+        else if (ch === '\\') this.esc = true
+        else if (ch === '"') this.inStr = false
+        continue
+      }
+      if (ch === '"') this.inStr = true
+      else if (ch === '{' || ch === '[') {
+        // 깊이 2 = items 배열 안. 여기서 여는 { 가 항목 하나의 시작
+        if (ch === '{' && this.depth === 2) this.start = this.pos
+        this.depth++
+      } else if (ch === '}' || ch === ']') {
+        this.depth--
+        if (ch === '}' && this.depth === 2 && this.start >= 0) {
+          out.push(this.buf.slice(this.start, this.pos + 1))
+          this.start = -1
+        }
+      }
+    }
+    return out
+  }
+}
+
+export type StreamResult<I> =
+  | { ok: true; items: I[]; stopped: boolean }
+  | { ok: false; reason: AskFail }
+
+export interface StreamOptions<I> {
+  system: string
+  user: string
+  schema: Record<string, unknown>
+  maxTokens: number
+  /** 항목 하나를 검사해 쓸 수 있으면 돌려주고, 아니면 null */
+  parseItem: (raw: unknown) => I | null
+  /** true 를 돌려주면 받기를 멈춘다 */
+  onItem: (item: I) => boolean | void
+  /** 밖에서 멈출 때 (다른 묶음에서 10개가 찬 경우 등) */
+  signal?: AbortSignal
+}
+
+/** 응답 글을 받는 대로 onText 로 넘긴다. onText 가 true 면 멈춤 */
+async function streamRaw(
+  env: ServerEnv,
+  opts: { system: string; user: string; schema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal },
+  onText: (chunk: string) => boolean | void,
+): Promise<{ ok: true; text: string; stopped: boolean; refused: boolean } | { ok: false; reason: AskFail; text: string }> {
+  if (!env.ANTHROPIC_API_KEY) return { ok: false, reason: 'no_key', text: '' }
+  const model = env.ANTHROPIC_MODEL || DEFAULT_MODEL
+  const c = client(env.ANTHROPIC_API_KEY)
+  let text = ''
+  const ctrl = new AbortController()
+  const outer = opts.signal
+  const onOuter = () => ctrl.abort()
+  if (outer) {
+    if (outer.aborted) return { ok: true, text, stopped: true, refused: false }
+    outer.addEventListener('abort', onOuter, { once: true })
+  }
+  try {
+    const stream = c.messages.stream(params(model, opts), { signal: ctrl.signal })
+    for await (const ev of stream) {
+      if (ev.type !== 'content_block_delta' || ev.delta.type !== 'text_delta') continue
+      text += ev.delta.text
+      if (onText(ev.delta.text) === true) {
+        ctrl.abort()
+        logUsage('stopped_early', { input_tokens: 0, output_tokens: 0 })
+        return { ok: true, text, stopped: true, refused: false }
+      }
+    }
+    const msg = await stream.finalMessage()
+    logUsage(msg.stop_reason, msg.usage)
+    return { ok: true, text, stopped: false, refused: msg.stop_reason === 'refusal' }
+  } catch {
+    if (ctrl.signal.aborted) return { ok: true, text, stopped: true, refused: false }
+    return { ok: false, reason: 'network_error', text }
+  } finally {
+    outer?.removeEventListener('abort', onOuter)
+  }
+}
+
+export async function streamItems<I>(env: ServerEnv, opts: StreamOptions<I>): Promise<StreamResult<I>> {
+  const once = async (): Promise<StreamResult<I>> => {
+    const items: I[] = []
+    const scanner = new ItemScanner()
+    const r = await streamRaw(env, opts, (chunk) => {
+      for (const t of scanner.feed(chunk)) {
+        let item: I | null = null
+        try {
+          item = opts.parseItem(JSON.parse(t))
+        } catch {
+          item = null
+        }
+        if (!item) continue
+        items.push(item)
+        if (opts.onItem(item) === true) return true
+      }
+    })
+    if (!r.ok) return items.length ? { ok: true, items, stopped: false } : { ok: false, reason: r.reason }
+    if (r.refused && !items.length) return { ok: false, reason: 'refused' }
+    return { ok: true, items, stopped: r.stopped }
+  }
+  const first = await once()
+  if (first.ok || first.reason === 'refused' || first.reason === 'no_key' || opts.signal?.aborted) return first
+  return once()
+}
+
+/**
+ * JSON 을 받으면서, 문자열 배열 하나(key)의 항목이 다 써지는 대로 onString 으로 넘긴다.
+ * 끝나면 전체 JSON 을 validate 해서 돌려준다.
+ */
+export async function streamJsonWithList<T>(
+  env: ServerEnv,
+  opts: AskOptions<T> & { listKey: string; onString: (s: string) => void },
+): Promise<AskResult<T>> {
+  let buf = ''
+  let sent = 0
+  const head = new RegExp(`"${opts.listKey}"\\s*:\\s*\\[`)
+  const r = await streamRaw(env, opts, (chunk) => {
+    buf += chunk
+    const m = head.exec(buf)
+    if (!m) return
+    // 배열 안의 문자열을 처음부터 다시 훑어, 다 써진 것만 넘긴다 (] 를 만나면 끝)
+    const body = buf.slice(m.index + m[0].length)
+    const strs: string[] = []
+    let i = 0
+    while (i < body.length) {
+      const c = body[i]
+      if (c === ']') break
+      if (c !== '"') {
+        i++
+        continue
+      }
+      let j = i + 1
+      let esc = false
+      for (; j < body.length; j++) {
+        if (esc) esc = false
+        else if (body[j] === '\\') esc = true
+        else if (body[j] === '"') break
+      }
+      if (j >= body.length) break // 아직 쓰는 중
+      try {
+        strs.push(JSON.parse(body.slice(i, j + 1)))
+      } catch {
+        /* 건너뜀 */
+      }
+      i = j + 1
+    }
+    for (; sent < strs.length; sent++) opts.onString(strs[sent])
+  })
+  if (!r.ok) return { ok: false, reason: r.reason }
+  if (r.refused) return { ok: false, reason: 'refused' }
+  try {
+    const data = opts.validate(JSON.parse(r.text))
+    if (process.env.GM_DEBUG === '1' || process.env.GM_TIMING === '1') console.log(`[claude] list ${opts.listKey}=${sent}`)
+    return data ? { ok: true, data, model: env.ANTHROPIC_MODEL || DEFAULT_MODEL } : { ok: false, reason: 'parse_failed' }
+  } catch {
+    return { ok: false, reason: 'parse_failed' }
+  }
 }

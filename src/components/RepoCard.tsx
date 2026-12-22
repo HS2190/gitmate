@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Link } from 'react-router-dom'
 import type { Price, UseType } from '../lib/api'
 import { fmtPlatforms, fmtStars, fmtUpdated, PRICE_LABEL, USE_LABEL } from '../lib/format'
@@ -32,12 +33,12 @@ function reasonText(role: string, reason: string): string {
   return reason.replace(prefix, '')
 }
 
-export function RepoCard({ data, saved, onToggleSave, onOpen }: RepoCardProps) {
+export function RepoCard({ data, saved, onToggleSave, onOpen, order }: RepoCardProps & { order?: number }) {
   const price = PRICE_LABEL[data.price]
   const platforms = fmtPlatforms(data.platforms.filter((p) => p !== '웹'))
   const updated = data.pushedAt ? fmtUpdated(data.pushedAt) : ''
   return (
-    <article className="rc">
+    <article className="rc" style={order ? ({ '--d': order } as React.CSSProperties) : undefined}>
       <div className="rc__head">
         <h3 className="rc__name">{data.name}</h3>
         <button
@@ -46,7 +47,9 @@ export function RepoCard({ data, saved, onToggleSave, onOpen }: RepoCardProps) {
           aria-pressed={saved}
           onClick={onToggleSave}
         >
-          {saved ? '담아 뒀어요' : '담아 두기'}
+          <span key={saved ? 'on' : 'off'} className="rc__savetext">
+            {saved ? '담아 뒀어요' : '담아 두기'}
+          </span>
         </button>
       </div>
       <p className="rc__one">{data.oneLine}</p>
