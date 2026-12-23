@@ -22,12 +22,12 @@ export function Home() {
     setRole(r)
   }
 
-  const go = (value: string, source: 'typed' | 'example' = 'typed') => {
+  const go = (value: string, entry: 'typed' | 'example' = 'typed') => {
     const v = value.trim()
     if (looksLikeRepoUrl(v)) {
       const slug = repoSlugFromUrl(v)
       if (slug) {
-        trackEvent('search_submit', { mode: 'url', role, source })
+        trackEvent('search_submit', { mode: 'url', role, entry })
         navigate(repoPath(slug, '', role))
         return
       }
@@ -37,7 +37,7 @@ export function Home() {
       return
     }
     setRole(role)
-    trackEvent('search_submit', { mode: 'recommend', role, source })
+    trackEvent('search_submit', { mode: 'recommend', role, entry })
     navigate(findPath({ q: v, role }))
   }
 
