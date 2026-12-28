@@ -60,7 +60,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-4);
-  align-items: start;
+  /* 한 줄의 두 카드 높이를 맞추고, 아래 줄(별 · 자세히 보기)은 카드 바닥에 붙인다 */
+  align-items: stretch;
+}
+.find__list .rc .rc__foot {
+  margin-top: auto;
 }
 .find__list .rc {
   scroll-margin-top: calc(var(--bar-h) + var(--sp-4));
