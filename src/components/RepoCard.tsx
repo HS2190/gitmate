@@ -1,5 +1,6 @@
 import type React from 'react'
 import { Link } from 'react-router-dom'
+import { Badge, Icon, TextButton } from '@hs2190.an/iris-react'
 import type { Price, UseType } from '../lib/api'
 import { fmtPlatforms, fmtStars, fmtUpdated, PRICE_LABEL, USE_LABEL } from '../lib/format'
 import './RepoCard.css'
@@ -41,16 +42,17 @@ export function RepoCard({ data, saved, onToggleSave, onOpen, order }: RepoCardP
     <article className="rc" style={order ? ({ '--d': order } as React.CSSProperties) : undefined}>
       <div className="rc__head">
         <h3 className="rc__name">{data.name}</h3>
-        <button
-          type="button"
-          className={`rc__save${saved ? ' rc__save--on' : ''}`}
+        <TextButton
+          tone={saved ? 'neutral' : 'brand'}
+          size="s"
+          className="rc__save"
           aria-pressed={saved}
           onClick={onToggleSave}
         >
           <span key={saved ? 'on' : 'off'} className="rc__savetext">
             {saved ? '담아 뒀어요' : '담아 두기'}
           </span>
-        </button>
+        </TextButton>
       </div>
       <p className="rc__one">{data.oneLine}</p>
       {data.fitReason && (
@@ -59,22 +61,37 @@ export function RepoCard({ data, saved, onToggleSave, onOpen, order }: RepoCardP
         </p>
       )}
       <ul className="rc__tags" aria-label="쓰는 방식과 비용">
-        <li className={`tag${data.useType === 'code' ? ' tag--warn' : ''}`}>{USE_LABEL[data.useType]}</li>
-        {price && <li className="tag">{price}</li>}
-        {platforms && <li className="tag">{platforms}</li>}
-        {data.caution && <li className="tag tag--warn">{data.caution}</li>}
+        <li>
+          <Badge tone={data.useType === 'code' ? 'warning' : 'neutral'}>{USE_LABEL[data.useType]}</Badge>
+        </li>
+        {price && (
+          <li>
+            <Badge>{price}</Badge>
+          </li>
+        )}
+        {platforms && (
+          <li>
+            <Badge>{platforms}</Badge>
+          </li>
+        )}
+        {data.caution && (
+          <li>
+            <Badge tone="warning">{data.caution}</Badge>
+          </li>
+        )}
       </ul>
       <div className="rc__foot">
         <span className="rc__meta">
           {data.stars !== undefined && (
             <>
-              <span className="star" aria-hidden="true">★</span> {fmtStars(data.stars)}
+              <Icon name="star" size={16} className="star" aria-hidden />
+              {fmtStars(data.stars)}
               {updated && ' · '}
             </>
           )}
           {updated}
         </span>
-        <Link to={data.to} className="rc__more" onClick={onOpen}>
+        <Link to={data.to} className="text-link text-link--s rc__more" onClick={onOpen}>
           자세히 보기 <span aria-hidden="true">→</span>
           <span className="sr-only">: {data.name}</span>
         </Link>

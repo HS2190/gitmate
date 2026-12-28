@@ -2,9 +2,9 @@
   max-width: 1080px;
 }
 .picks__title {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: var(--iris-font-size-title-m);
+  line-height: var(--iris-line-height-title-m);
+  font-weight: var(--iris-font-weight-title-s);
 }
 .picks__lead {
   margin-top: var(--sp-2);

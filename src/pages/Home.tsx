@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TopBar } from '../components/TopBar'
 import { Chip } from '../components/Chip'
+import { TextField } from '@hs2190.an/iris-react'
 import { Button } from '../components/Button'
 import { ROLES, getRole, setRole, type Role } from '../lib/store'
 import { looksLikeRepoUrl, repoSlugFromUrl } from '../lib/format'
@@ -78,9 +79,9 @@ export function Home() {
           <label htmlFor="home-input" className="sr-only">
             하려는 일이나 GitHub 주소
           </label>
-          <input
+          <TextField
             id="home-input"
-            className="input"
+            className="home__input"
             type="text"
             inputMode="text"
             autoComplete="off"

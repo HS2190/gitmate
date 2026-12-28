@@ -34,26 +34,28 @@
 }
 
 .topbar__name {
-  font-weight: 700;
-  font-size: 18px;
-  letter-spacing: -0.01em;
+  font-weight: var(--iris-font-weight-title-xs);
+  font-size: var(--iris-font-size-title-xs);
+  line-height: var(--iris-line-height-title-xs);
   color: var(--ink);
 }
 
 .topbar__tag {
-  font-size: 13px;
+  font-size: var(--iris-font-size-detail);
+  line-height: var(--iris-line-height-detail);
   color: var(--sub);
 }
 
 .topbar__link {
-  font-size: 13px;
+  font-size: var(--iris-font-size-detail);
+  line-height: var(--iris-line-height-detail);
   color: var(--sub);
   white-space: nowrap;
   padding: var(--sp-2) 0;
 }
 .topbar__link strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--iris-font-weight-body-m-strong);
 }
 .topbar__link:hover {
   color: var(--ink);
@@ -62,10 +64,7 @@
 @media (max-width: 480px) {
   .topbar__inner {
     padding: 0 var(--sp-4);
-    min-height: 52px;
-  }
-  .topbar__name {
-    font-size: 16px;
+    min-height: 56px;
   }
   .topbar__tag {
     display: none;

@@ -8,12 +8,13 @@
   gap: var(--sp-3);
 }
 .sb__title {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: var(--iris-font-size-title-xs);
+  line-height: var(--iris-line-height-title-xs);
+  font-weight: var(--iris-font-weight-title-s);
 }
 .sb__body {
-  font-size: 15px;
+  font-size: var(--iris-font-size-body-m);
+  line-height: var(--iris-line-height-body-m);
   color: var(--sub);
 }
 .sb__actions {
@@ -28,7 +29,8 @@
   margin: var(--sp-6) auto var(--sp-2);
 }
 .sb--compact .sb__title {
-  font-size: 17px;
+  font-size: var(--iris-font-size-body-l);
+  line-height: var(--iris-line-height-body-l);
 }
 @media (max-width: 480px) {
   .sb__actions .btn--lg {

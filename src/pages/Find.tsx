@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { TopBar } from '../components/TopBar'
 import { Chip } from '../components/Chip'
+import { TextField } from '@hs2190.an/iris-react'
 import { Button } from '../components/Button'
 import { RepoCard } from '../components/RepoCard'
 import { StateBlock } from '../components/StateBlock'
@@ -494,10 +495,10 @@ export function Find() {
           <label htmlFor="find-input" className="sr-only">
             하려는 일이나 GitHub 주소
           </label>
-          <input
+          <TextField
             id="find-input"
             ref={inputRef}
-            className="input"
+            className="find__input"
             type="search"
             enterKeyHint="search"
             autoComplete="off"

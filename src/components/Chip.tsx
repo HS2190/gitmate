@@ -1,3 +1,4 @@
+import { Badge, Chip as IrisChip } from '@hs2190.an/iris-react'
 import './Chip.css'
 
 interface ChipProps {
@@ -9,24 +10,18 @@ interface ChipProps {
   readOnly?: boolean
 }
 
+/** 고르기 = 아이리스 Chip(Outline), 표시만 = 아이리스 Badge */
 export function Chip({ label, emoji, active, onClick, readOnly }: ChipProps) {
-  if (readOnly) {
-    return (
-      <span className="chip chip--readonly">
-        {emoji && <span aria-hidden="true">{emoji}</span>}
-        {label}
-      </span>
-    )
-  }
-  return (
-    <button
-      type="button"
-      className={`chip chip--btn${active ? ' chip--active' : ''}`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
+  const content = (
+    <>
       {emoji && <span aria-hidden="true">{emoji}</span>}
       {label}
-    </button>
+    </>
+  )
+  if (readOnly) return <Badge className="gm-chip">{content}</Badge>
+  return (
+    <IrisChip type="button" selected={Boolean(active)} onClick={onClick} className="gm-chip">
+      {content}
+    </IrisChip>
   )
 }

@@ -1,56 +1,60 @@
-.btn {
+/* 링크(<a>)를 아이리스 Button L · Filled · Brand 모양으로 보여 줄 때만 쓴다.
+   버튼은 아이리스 Button 컴포넌트를 쓴다. */
+.btn-link {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: var(--r-ctrl);
-  border: 1px solid transparent;
-  font-weight: 600;
-  line-height: 1;
-  transition: background 0.14s ease, border-color 0.14s ease,
-    color 0.14s ease, transform var(--dur-press) var(--ease-out);
+  gap: var(--iris-space-6);
+  height: 48px;
+  padding-inline: var(--iris-space-32);
+  border-radius: var(--iris-radius-md);
+  background: var(--iris-semantic-brand-default);
+  color: var(--iris-semantic-text-on-color);
+  font-size: var(--iris-font-size-body-m);
+  line-height: var(--iris-line-height-body-m);
+  letter-spacing: var(--iris-letter-spacing-body-m);
+  font-weight: var(--iris-font-weight-title-s);
+  white-space: nowrap;
+  transition: background-color var(--iris-motion-duration-fast) var(--iris-motion-easing-out),
+    transform var(--iris-motion-duration-fast) var(--iris-motion-easing-out);
 }
-.btn:active:not(:disabled) {
+.btn-link:hover {
+  background: var(--iris-semantic-brand-dark);
+}
+.btn-link:active {
+  background: var(--iris-semantic-brand-darker);
   transform: scale(0.97);
 }
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
-.btn--md {
-  padding: 11px 16px;
-  font-size: 14px;
-  min-height: 44px; /* 터치 타겟 */
+/* 링크를 아이리스 Text button(Brand) 모양으로 */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--iris-space-4);
+  padding: 0 var(--iris-space-6);
+  min-height: 34px;
+  border-radius: var(--iris-radius-xs);
+  color: var(--iris-semantic-text-brand);
+  font-size: var(--iris-font-size-body-s);
+  line-height: var(--iris-line-height-body-s);
+  font-weight: var(--iris-font-weight-title-s);
+  transition: background-color var(--iris-motion-duration-fast) var(--iris-motion-easing-out);
 }
-.btn--lg {
-  padding: 14px 22px;
-  font-size: 15px;
-  min-height: 48px;
+.text-link--s {
+  min-height: 26px;
+  padding: 0 var(--iris-space-4);
+  font-size: var(--iris-font-size-detail);
+  line-height: var(--iris-line-height-detail);
 }
-
-.btn--primary {
-  background: var(--accent);
-  color: #fff;
+.text-link:hover {
+  background: var(--iris-semantic-state-hover);
 }
-.btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, #000);
+.text-link:active {
+  background: var(--iris-semantic-state-pressed);
 }
-
-.btn--secondary {
-  background: var(--bg);
-  color: var(--ink);
-  border-color: var(--line);
-}
-.btn--secondary:hover:not(:disabled) {
-  border-color: var(--mut);
-  background: var(--surface);
-}
-
-.btn--ghost {
-  background: transparent;
-  color: var(--accent);
-}
-.btn--ghost:hover:not(:disabled) {
-  background: var(--accent-weak);
+@media (prefers-reduced-motion: reduce) {
+  .btn-link:active {
+    transform: none;
+  }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon, Skeleton } from '@hs2190.an/iris-react'
 import './LoadingSteps.css'
 
 export interface Step {
@@ -40,11 +41,7 @@ export function LoadingSteps({
         return (
           <li key={s.title} className={`ls__item ls__item--${state}`} aria-current={state === 'now' ? 'step' : undefined}>
             <span className="ls__mark" aria-hidden="true">
-              {state === 'done' && (
-                <svg className="ls__check" width="10" height="10" viewBox="0 0 10 10" fill="none">
-                  <path d="M2 5.2 4.1 7.3 8 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
+              {state === 'done' && <Icon name="check" size={16} className="ls__check" />}
             </span>
             <span className="ls__text">
               <span className="ls__title">{s.title}</span>
@@ -66,9 +63,9 @@ export function SkeletonCards({ count = 3 }: { count?: number }) {
     <div className="skel-list" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="skel" style={{ animationDelay: `${i * 60}ms` }}>
-          <span className="skel__bar skel__bar--title" />
-          <span className="skel__bar" />
-          <span className="skel__bar skel__bar--short" />
+          <Skeleton width="40%" />
+          <Skeleton />
+          <Skeleton width="60%" />
         </div>
       ))}
     </div>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Badge, Icon, InlineMessage, TextButton } from '@hs2190.an/iris-react'
 import { Button } from './Button'
 import type { Pitfall, Price, StartStep, UseType } from '../lib/api'
 import { fmtPlatforms, fmtStars, fmtUpdated, PRICE_LABEL, USE_LABEL } from '../lib/format'
@@ -78,7 +79,8 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
             {data.stars !== undefined && (
               <>
                 {' · '}
-                <span className="star" aria-hidden="true">★</span> {fmtStars(data.stars)}
+                <Icon name="star" size={14} className="star" />
+                {fmtStars(data.stars)}
               </>
             )}
             {updated && ` · ${updated}`}
@@ -86,11 +88,13 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
         </header>
 
         {data.notices.length > 0 && (
-          <div className="dv__notice" role="note">
+          <InlineMessage tone="neutral" className="dv__notice">
             {data.notices.map((n) => (
-              <p key={n}>{n}</p>
+              <span key={n} className="dv__line">
+                {n}
+              </span>
             ))}
-          </div>
+          </InlineMessage>
         )}
 
         <div className="dv__summary">
@@ -100,9 +104,19 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
         </div>
 
         <ul className="dv__tags" aria-label="쓰는 방식과 비용">
-          <li className={`tag${data.useType === 'code' ? ' tag--warn' : ''}`}>{USE_LABEL[data.useType]}</li>
-          {price && <li className="tag">{price}</li>}
-          {platforms && <li className="tag">{platforms}</li>}
+          <li>
+            <Badge tone={data.useType === 'code' ? 'warning' : 'neutral'}>{USE_LABEL[data.useType]}</Badge>
+          </li>
+          {price && (
+            <li>
+              <Badge>{price}</Badge>
+            </li>
+          )}
+          {platforms && (
+            <li>
+              <Badge>{platforms}</Badge>
+            </li>
+          )}
         </ul>
 
         {data.fitReason && (
@@ -132,22 +146,14 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
         )}
 
         {data.pitfalls.length > 0 && (
-          <section className="dv__warn" role="note" aria-labelledby="dv-warn">
-            <span className="dv__warnicon" aria-hidden="true">
-              ⚠
-            </span>
-            <div className="dv__warnbody">
-              <h2 id="dv-warn" className="dv__warntitle">
-                여기서 막힐 수 있어요
-              </h2>
-              {data.pitfalls.map((p, i) => (
-                <div key={i} className="dv__pit">
-                  <p>{p.problem}</p>
-                  {p.workaround && <p className="dv__way">넘어가는 법: {p.workaround}</p>}
-                </div>
-              ))}
-            </div>
-          </section>
+          <InlineMessage tone="warning" overline="여기서 막힐 수 있어요" className="dv__warn">
+            {data.pitfalls.map((p, i) => (
+              <span key={i} className="dv__pit">
+                <strong className="dv__problem">{p.problem}</strong>
+                {p.workaround && <span className="dv__line">넘어가는 법: {p.workaround}</span>}
+              </span>
+            ))}
+          </InlineMessage>
         )}
 
         <div className="dv__actions">
@@ -156,7 +162,7 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
               href={primary.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn--primary btn--lg"
+              className="btn-link"
               onClick={() => trackEvent('outbound_click', { target: 'primary', label: primary.label })}
             >
               {primary.label} <span aria-hidden="true">↗</span>
@@ -172,17 +178,17 @@ export function DetailView({ data, crumbs, saved, onToggleSave, note }: DetailVi
             href={data.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="dv__gh"
+            className="text-link dv__gh"
             onClick={() => trackEvent('outbound_click', { target: 'github' })}
           >
             GitHub 원문 보기 <span aria-hidden="true">↗</span>
             <span className="sr-only"> (새 창, 영어)</span>
           </a>
-          <button type="button" className="dv__copy" onClick={shareLink}>
+          <TextButton tone="neutral" className="dv__copy" onClick={shareLink}>
             <span key={copyState} className="dv__swap">
               {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : '링크 복사'}
             </span>
-          </button>
+          </TextButton>
           <span className="sr-only" role="status">
             {copyState === 'done' ? '링크를 복사했어요' : copyState === 'failed' ? '복사하지 못했어요' : ''}
           </span>
