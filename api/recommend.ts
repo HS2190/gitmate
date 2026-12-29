@@ -8,6 +8,7 @@
 import { recommend } from './_lib/recommend.js'
 import { readEnv } from './_lib/env.js'
 import { clientIp, ndjson, readBody, send, sendError, type VercelReq, type VercelRes } from './_lib/http.js'
+import { fail } from './_lib/types.js'
 
 export default async function handler(req: VercelReq, res: VercelRes) {
   if (req.method !== 'POST') {
@@ -32,9 +33,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       return
     }
     send(res, result)
-  } catch {
+  } catch (err) {
+    console.error('[recommend] 처리 중 오류', err instanceof Error ? `${err.name}: ${err.message}` : String(err))
     if (out?.started) {
-      out.line({ type: 'error', fallback: { fallback: true, reason: 'network_error', message: '연결이 불안정해요. 잠시 후 다시 시도해 주세요.' } })
+      out.line({ type: 'error', fallback: fail('server_error') })
       out.end()
       return
     }

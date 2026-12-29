@@ -102,7 +102,10 @@ export type FallbackReason =
   | 'rate_limited_global'
   | 'refused'
   | 'parse_failed'
-  | 'network_error'
+  | 'ai_busy'
+  | 'ai_timeout'
+  | 'ai_unavailable'
+  | 'server_error'
 
 export interface Fallback {
   fallback: true
@@ -121,7 +124,10 @@ export const FALLBACK_STATUS: Record<FallbackReason, number> = {
   rate_limited_global: 429,
   refused: 422,
   parse_failed: 502,
-  network_error: 502,
+  ai_busy: 503,
+  ai_timeout: 504,
+  ai_unavailable: 503,
+  server_error: 500,
 }
 
 export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
@@ -133,7 +139,10 @@ export const FALLBACK_MESSAGE: Record<FallbackReason, string> = {
   rate_limited_global: '오늘은 사용하는 분이 많아 추천을 잠시 멈췄어요. 내일 0시에 다시 열려요.',
   refused: '이 요청은 정리해 드리기 어려워요. 다른 자료나 표현으로 다시 찾아 주세요.',
   parse_failed: '정리하다가 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
-  network_error: '연결이 불안정해요. 잠시 후 다시 시도해 주세요.',
+  ai_busy: '추천 요청이 한꺼번에 몰렸어요. 잠시 뒤 다시 시도하거나, 미리 정리해 둔 자료를 먼저 보세요.',
+  ai_timeout: '답을 기다리다 시간이 다 됐어요. 잠시 뒤 다시 시도해 주세요.',
+  ai_unavailable: '지금은 실시간 추천을 잠시 쓸 수 없어요. 미리 정리해 둔 자료를 먼저 보세요.',
+  server_error: '저희 쪽 문제예요. 잠시 뒤 다시 시도하거나, 미리 정리해 둔 자료를 먼저 보세요.',
 }
 
 export function fail(reason: FallbackReason, extra: Partial<Fallback> = {}): Fallback {

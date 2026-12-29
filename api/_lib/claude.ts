@@ -11,7 +11,30 @@ import type { ServerEnv } from './env.js'
 
 export const DEFAULT_MODEL = 'claude-haiku-5-5'
 
-export type AskFail = 'no_key' | 'refused' | 'parse_failed' | 'network_error'
+export type AskFail = 'no_key' | 'refused' | 'parse_failed' | 'ai_busy' | 'ai_timeout' | 'ai_unavailable'
+
+/**
+ * Claude 호출이 던진 오류를 이유별로 나눈다. 예전에는 전부 network_error 로 바꿔서
+ * 방문자 인터넷 문제처럼 보였고, 무엇이 실패했는지 기록도 남지 않았다.
+ * - ai_busy: 혼잡(529) · 호출 한도(429) · 서버 오류(5xx) · Claude 쪽 연결 실패 → 잠시 뒤 다시 하면 됨
+ * - ai_timeout: 정해 둔 시간 안에 답이 오지 않음
+ * - ai_unavailable: 키 · 결제 · 모델 설정 문제(400 · 401 · 403 · 404) → 다시 해도 안 됨, 운영자가 고쳐야 함
+ */
+function classify(err: unknown): AskFail {
+  let reason: AskFail = 'ai_busy'
+  let status: number | undefined
+  if (err instanceof Anthropic.APIConnectionTimeoutError) reason = 'ai_timeout'
+  else if (err instanceof Anthropic.APIError) {
+    status = err.status
+    if (status === 400 || status === 401 || status === 403 || status === 404) reason = 'ai_unavailable'
+  }
+  const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+  // Vercel 실행 기록에 남겨, 다음에 같은 일이 생기면 원인을 바로 볼 수 있게 한다
+  console.error(`[claude] fail reason=${reason} status=${status ?? '-'} ${msg.replace(/\s+/g, ' ').slice(0, 200)}`)
+  return reason
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export type AskResult<T> =
   | { ok: true; data: T; model: string }
@@ -65,8 +88,8 @@ export async function askJson<T>(env: ServerEnv, opts: AskOptions<T>): Promise<A
     let res: Anthropic.Message
     try {
       res = await c.messages.create(params(model, opts))
-    } catch {
-      return { ok: false, reason: 'network_error' }
+    } catch (err) {
+      return { ok: false, reason: classify(err) }
     }
     logUsage(res.stop_reason, res.usage)
     if (res.stop_reason === 'refusal') return { ok: false, reason: 'refused' }
@@ -84,8 +107,10 @@ export async function askJson<T>(env: ServerEnv, opts: AskOptions<T>): Promise<A
   }
 
   const first = await once()
-  // 거절은 같은 요청을 다시 보내도 같으므로 재시도하지 않는다
-  if (first.ok || first.reason === 'refused' || first.reason === 'no_key') return first
+  // 거절 · 설정 문제는 같은 요청을 다시 보내도 같으므로 재시도하지 않는다
+  if (first.ok || first.reason === 'refused' || first.reason === 'no_key' || first.reason === 'ai_unavailable') return first
+  // 혼잡이면 조금 쉬었다가 보낸다
+  if (first.reason === 'ai_busy') await wait(1500)
   return once()
 }
 
@@ -168,8 +193,21 @@ export interface StreamOptions<I> {
   signal?: AbortSignal
 }
 
-/** 응답 글을 받는 대로 onText 로 넘긴다. onText 가 true 면 멈춤 */
+/** 응답 글을 받는 대로 onText 로 넘긴다. onText 가 true 면 멈춤.
+ *  아직 글을 하나도 못 받았는데 혼잡으로 실패하면, 1.5초 쉬고 한 번 더 시도한다 */
 async function streamRaw(
+  env: ServerEnv,
+  opts: { system: string; user: string; schema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal },
+  onText: (chunk: string) => boolean | void,
+): ReturnType<typeof streamRawOnce> {
+  const first = await streamRawOnce(env, opts, onText)
+  if (first.ok || first.reason !== 'ai_busy' || first.text || opts.signal?.aborted) return first
+  await wait(1500)
+  if (opts.signal?.aborted) return first
+  return streamRawOnce(env, opts, onText)
+}
+
+async function streamRawOnce(
   env: ServerEnv,
   opts: { system: string; user: string; schema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal },
   onText: (chunk: string) => boolean | void,
@@ -199,9 +237,9 @@ async function streamRaw(
     const msg = await stream.finalMessage()
     logUsage(msg.stop_reason, msg.usage)
     return { ok: true, text, stopped: false, refused: msg.stop_reason === 'refusal' }
-  } catch {
+  } catch (err) {
     if (ctrl.signal.aborted) return { ok: true, text, stopped: true, refused: false }
-    return { ok: false, reason: 'network_error', text }
+    return { ok: false, reason: classify(err), text }
   } finally {
     outer?.removeEventListener('abort', onOuter)
   }

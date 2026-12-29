@@ -85,6 +85,11 @@ export type FallbackReason =
   | 'rate_limited_global'
   | 'refused'
   | 'parse_failed'
+  | 'ai_busy'
+  | 'ai_timeout'
+  | 'ai_unavailable'
+  | 'server_error'
+  /** 방문자 기기에서 서버까지 닿지 못함 (인터넷 끊김 등) */
   | 'network_error'
 
 export interface Fallback {
@@ -95,10 +100,18 @@ export interface Fallback {
   quota?: Quota
 }
 
+/** 방문자 기기에서 요청이 나가지 못했을 때 */
 const OFFLINE: Fallback = {
   fallback: true,
   reason: 'network_error',
-  message: '연결이 불안정해요. 잠시 후 다시 시도해 주세요.',
+  message: '서버까지 요청이 닿지 않았어요. 연결을 확인하고 다시 시도해 주세요.',
+}
+
+/** 서버까지는 닿았는데 알아볼 수 있는 답이 오지 않았을 때 (서버가 멈춤 · 중간에 끊김) */
+const SERVER_ERROR: Fallback = {
+  fallback: true,
+  reason: 'server_error',
+  message: '저희 쪽 문제예요. 잠시 뒤 다시 시도하거나, 미리 정리해 둔 자료를 먼저 보세요.',
 }
 
 async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T | Fallback> {
@@ -110,7 +123,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
       signal,
     })
     const data = (await res.json().catch(() => null)) as T | Fallback | null
-    if (!data) return OFFLINE
+    if (!data) return SERVER_ERROR
     return data
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err
@@ -156,7 +169,7 @@ export async function requestRecommend(
   const type = res.headers.get('content-type') ?? ''
   if (!type.includes('ndjson') || !res.body) {
     const data = (await res.json().catch(() => null)) as RecommendResult | Fallback | null
-    return data ?? OFFLINE
+    return data ?? SERVER_ERROR
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -189,8 +202,11 @@ export async function requestRecommend(
     handle(buf)
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err
+    // 받던 중에 끊김: 기기가 오프라인이면 방문자 쪽, 아니면 서버 쪽
+    if (!end) return navigator.onLine === false ? OFFLINE : SERVER_ERROR
   }
-  return end ?? OFFLINE
+  // 마지막 줄(done · error) 없이 끝남 = 서버가 중간에 멈춘 것
+  return end ?? SERVER_ERROR
 }
 
 export function requestAnalyze(

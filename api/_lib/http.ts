@@ -61,8 +61,8 @@ export function sendError(res: VercelRes): void {
   res.setHeader('Cache-Control', 'no-store')
   res.status(502).json({
     fallback: true,
-    reason: 'network_error',
-    message: '연결이 불안정해요. 잠시 후 다시 시도해 주세요.',
+    reason: 'server_error',
+    message: '저희 쪽 문제예요. 잠시 뒤 다시 시도하거나, 미리 정리해 둔 자료를 먼저 보세요.',
   })
 }
 

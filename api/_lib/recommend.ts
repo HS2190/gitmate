@@ -18,7 +18,7 @@ import type { ServerEnv } from './env.js'
 import { getKV } from './kv.js'
 import { consume, readQuota } from './quota.js'
 import { fetchRepoMeta, passesRules, searchRepos, type RepoMeta } from './github.js'
-import { oneOf, str, strList, streamItems, streamJsonWithList, tidyKo } from './claude.js'
+import { oneOf, str, strList, streamItems, streamJsonWithList, tidyKo, type AskFail } from './claude.js'
 import {
   EASES,
   FITS,
@@ -233,7 +233,7 @@ function debug(label: string, data: unknown) {
   if (process.env.GM_DEBUG === '1') console.log(`[recommend] ${label}`, JSON.stringify(data, null, 1))
 }
 
-type Fail = 'refused' | 'parse_failed' | 'network_error' | 'no_key'
+type Fail = AskFail
 
 /** 화면에 단계 · 카드를 바로 보낼 때 쓰는 통로 (없으면 다 모아서 한 번에 응답) */
 export interface RecommendEmit {

@@ -529,6 +529,15 @@ function FilterGroup({ title, children }: { title: string; children: ReactNode }
   )
 }
 
+/** 실패 화면 제목. 우리 쪽 실패를 방문자 인터넷 탓처럼 보이지 않게, 이유별로 다르게 말한다 */
+const FAIL_TITLE: Partial<Record<Fallback['reason'], string>> = {
+  ai_busy: '추천이 잠깐 막혔어요',
+  ai_timeout: '추천이 오래 걸려 멈췄어요',
+  server_error: '서버에서 문제가 생겼어요',
+  parse_failed: '정리하다가 문제가 생겼어요',
+  network_error: '인터넷 연결을 확인해 주세요',
+}
+
 export function FallbackView({
   fallback,
   onRetry,
@@ -567,6 +576,7 @@ export function FallbackView({
         <StateBlock compact={compact} title="오늘은 추천을 잠시 쉬어요" body={fallback.message} actions={limitActions} />
       )
     case 'no_key':
+    case 'ai_unavailable':
       return (
         <StateBlock
           compact={compact}
@@ -592,15 +602,23 @@ export function FallbackView({
         />
       )
     default:
+      // 혼잡 · 시간 초과 · 서버 오류 · 인터넷 끊김: 다시 찾기 + 기다리지 않고 볼 수 있는 준비 자료
       return (
         <StateBlock
           compact={compact}
-          title="찾다가 문제가 생겼어요"
+          title={FAIL_TITLE[fallback.reason] ?? '찾다가 문제가 생겼어요'}
           body={fallback.message}
           actions={
-            <Button variant="secondary" size="lg" onClick={onRetry}>
-              다시 시도
-            </Button>
+            <>
+              <Button size="lg" onClick={onRetry}>
+                다시 시도
+              </Button>
+              <Link to="/picks" className="sb__link">
+                <Button variant="secondary" size="lg">
+                  미리 정리해 둔 자료 보기
+                </Button>
+              </Link>
+            </>
           }
         />
       )

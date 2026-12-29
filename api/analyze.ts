@@ -20,7 +20,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       env: readEnv(process.env),
     })
     send(res, result)
-  } catch {
+  } catch (err) {
+    console.error('[analyze] 처리 중 오류', err instanceof Error ? `${err.name}: ${err.message}` : String(err))
     sendError(res)
   }
 }

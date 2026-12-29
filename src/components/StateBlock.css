@@ -33,7 +33,9 @@
   line-height: var(--iris-line-height-body-l);
 }
 @media (max-width: 480px) {
-  .sb__actions .btn--lg {
+  /* 좁은 화면에서는 버튼을 한 줄씩 꽉 채운다 (링크로 감싼 버튼 포함) */
+  .sb__actions > *,
+  .sb__actions .sb__link > button {
     width: 100%;
   }
 }
