@@ -1,0 +1,125 @@
+.fb {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+}
+.fb--sheet {
+  align-items: flex-end;
+}
+.fb--dialog {
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-5);
+}
+.fb__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--iris-semantic-scrim);
+  animation: fb-fade var(--dur-fade) var(--ease-out) both;
+}
+.fb__panel {
+  position: relative;
+  width: 100%;
+}
+.fb--sheet .fb__panel {
+  margin-bottom: var(--kb, 0px);
+  transition: margin-bottom 120ms var(--ease-out);
+  animation: fb-up 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.fb--dialog .fb__panel {
+  width: min(480px, 100%);
+  animation: fb-pop 200ms var(--ease-out) both;
+}
+.fb__panel > [role='dialog'] {
+  width: 100%;
+}
+.fb--sheet .fb__panel > [role='dialog'] {
+  padding-bottom: calc(var(--iris-space-20) + env(safe-area-inset-bottom, 0px));
+}
+
+/* 닫힐 때는 열릴 때보다 빠르게 */
+.fb[data-closing] .fb__scrim {
+  animation: fb-fade-out 180ms var(--ease-out) both;
+}
+.fb--sheet[data-closing] .fb__panel {
+  animation: fb-down 180ms var(--ease-out) both;
+}
+.fb--dialog[data-closing] .fb__panel {
+  animation: fb-fade-out 140ms var(--ease-out) both;
+}
+
+.fb__desc {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--iris-font-size-body-m);
+  line-height: var(--iris-line-height-body-m);
+  color: var(--iris-semantic-text-secondary);
+}
+.fb__area {
+  width: 100%;
+}
+.fb__note {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--iris-font-size-detail);
+  line-height: var(--iris-line-height-detail);
+  color: var(--iris-semantic-text-tertiary);
+}
+.fb__actions {
+  display: flex;
+  gap: var(--sp-2);
+  width: 100%;
+}
+.fb--sheet .fb__actions {
+  margin-top: var(--sp-5);
+}
+.fb__actions > button {
+  flex: 1;
+}
+
+.fb-toast {
+  position: fixed;
+  left: var(--sp-4);
+  right: var(--sp-4);
+  bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  animation: fb-toast 220ms var(--ease-out) both;
+  pointer-events: none;
+}
+.fb-toast > * {
+  max-width: 100%;
+}
+
+@keyframes fb-fade {
+  from { opacity: 0; }
+}
+@keyframes fb-fade-out {
+  to { opacity: 0; }
+}
+@keyframes fb-up {
+  from { transform: translateY(100%); }
+}
+@keyframes fb-down {
+  to { transform: translateY(100%); }
+}
+@keyframes fb-pop {
+  from { opacity: 0; transform: scale(0.96); }
+}
+@keyframes fb-toast {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb--sheet .fb__panel,
+  .fb--sheet[data-closing] .fb__panel,
+  .fb--dialog .fb__panel {
+    animation-name: fb-fade;
+  }
+  .fb--sheet[data-closing] .fb__panel {
+    animation-name: fb-fade-out;
+  }
+  .fb-toast {
+    animation-name: fb-fade;
+  }
+}

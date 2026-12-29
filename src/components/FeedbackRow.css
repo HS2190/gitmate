@@ -1,0 +1,10 @@
+.fbrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  margin: var(--sp-3) 0 0;
+  font-size: var(--iris-font-size-body-s);
+  line-height: var(--iris-line-height-body-s);
+  color: var(--iris-semantic-text-tertiary);
+}

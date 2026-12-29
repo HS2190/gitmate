@@ -6,6 +6,7 @@ import { TextField } from '@hs2190.an/iris-react'
 import { Button } from '../components/Button'
 import { RepoCard } from '../components/RepoCard'
 import { StateBlock } from '../components/StateBlock'
+import { FeedbackRow } from '../components/FeedbackRow'
 import { LoadingSteps, SkeletonCards } from '../components/LoadingSteps'
 import {
   isFallback,
@@ -482,6 +483,7 @@ export function Find() {
             />
           )
         )}
+        {!streaming && !more.fallback && visible.length > 0 && <FeedbackRow from="results" />}
         <p className="find__note">AI가 GitHub 자료를 읽고 골랐어요. 설치 전에 원문을 한 번 더 확인해 주세요.</p>
       </>
     )
@@ -608,6 +610,7 @@ export function FallbackView({
           compact={compact}
           title={FAIL_TITLE[fallback.reason] ?? '찾다가 문제가 생겼어요'}
           body={fallback.message}
+          footer={<FeedbackRow lead="계속 막히나요?" from="error" />}
           actions={
             <>
               <Button size="lg" onClick={onRetry}>

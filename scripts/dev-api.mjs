@@ -37,7 +37,7 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
-const ROUTES = ['analyze', 'recommend', 'quota']
+const ROUTES = ['analyze', 'recommend', 'quota', 'feedback']
 const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitmate-api-'))
 await build({
   entryPoints: ROUTES.map((r) => path.join(ROOT, 'api', `${r}.ts`)),

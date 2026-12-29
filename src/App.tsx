@@ -6,6 +6,7 @@ import { Picks, PickDetail } from './pages/Picks'
 import { Saved } from './pages/Saved'
 import { Shared } from './pages/Shared'
 import { ScrollToTop } from './components/ScrollToTop'
+import { FeedbackHost } from './components/FeedbackHost'
 import { repoSlugFromUrl } from './lib/format'
 
 /** 예전 주소(/analyze?url=…)로 들어오면 새 자세히 보기로 */
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/analyze" element={<LegacyAnalyze />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <FeedbackHost />
     </HashRouter>
   )
 }

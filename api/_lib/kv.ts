@@ -11,11 +11,14 @@ export interface KVLike {
   set(key: string, value: string, ttlSeconds: number): Promise<void>
   incr(key: string, ttlSeconds: number): Promise<number>
   decr(key: string): Promise<number>
+  /** 목록 끝에 붙이기 (의견 보관). 저장소 오류면 그대로 실패한다 */
+  push(key: string, value: string): Promise<number>
   /** 실제 KV 에 연결됐는지 (메모리면 false) */
   durable: boolean
 }
 
 const memStore = new Map<string, { value: string; expiresAt: number }>()
+const memLists = new Map<string, string[]>()
 
 function memKV(): KVLike {
   const now = () => Date.now()
@@ -52,6 +55,12 @@ function memKV(): KVLike {
       hit.value = String(next)
       return next
     },
+    async push(key, value) {
+      const list = memLists.get(key) ?? []
+      list.push(value)
+      memLists.set(key, list)
+      return list.length
+    },
   }
 }
 
@@ -81,6 +90,9 @@ function upstashKV(url: string, token: string): KVLike {
     async decr(key) {
       return Number(await call(['decr', key])) || 0
     },
+    async push(key, value) {
+      return Number(await call(['rpush', key, value])) || 0
+    },
   }
 }
 
@@ -95,6 +107,8 @@ export function getKV(env: ServerEnv): KVLike {
       set: (k, v, t) => kv.set(k, v, t).catch(() => mem.set(k, v, t)),
       incr: (k, t) => kv.incr(k, t).catch(() => mem.incr(k, t)),
       decr: (k) => kv.decr(k).catch(() => mem.decr(k)),
+      // 의견은 메모리로 넘기면 사라지므로 넘기지 않는다
+      push: (k, v) => kv.push(k, v),
     }
   }
   return memKV()

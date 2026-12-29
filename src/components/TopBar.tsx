@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useSaved } from '../lib/store'
+import { openFeedback } from '../lib/feedback'
 import './TopBar.css'
 
 interface TopBarProps {
@@ -17,15 +18,20 @@ export function TopBar({ right = 'saved' }: TopBarProps) {
           <span className="topbar__name">깃메이트</span>
           <span className="topbar__tag">GitHub 자료를 나에게 맞게</span>
         </Link>
-        {right === 'home' ? (
-          <Link to="/" className="topbar__link">
-            홈으로
-          </Link>
-        ) : (
-          <Link to="/saved" className="topbar__link">
-            담아 둔 자료{saved.length > 0 && <strong> {saved.length}</strong>}
-          </Link>
-        )}
+        <div className="topbar__right">
+          <button type="button" className="topbar__link" onClick={() => openFeedback('topbar')}>
+            의견 보내기
+          </button>
+          {right === 'home' ? (
+            <Link to="/" className="topbar__link">
+              홈으로
+            </Link>
+          ) : (
+            <Link to="/saved" className="topbar__link">
+              담아 둔 자료{saved.length > 0 && <strong> {saved.length}</strong>}
+            </Link>
+          )}
+        </div>
       </div>
     </header>
   )

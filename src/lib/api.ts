@@ -234,3 +234,34 @@ export function sessionSet(key: string, value: unknown): void {
     /* 저장 공간이 없거나 막힌 환경은 무시 */
   }
 }
+
+// ------------------------------------------------------------
+// 의견 보내기
+// ------------------------------------------------------------
+
+export interface FeedbackInput {
+  text: string
+  q: string
+  role: string
+  page: string
+  from: string
+}
+
+export type FeedbackResponse =
+  | { ok: true; remaining: number }
+  | { ok: false; reason: 'empty' | 'too_long' | 'limited' | 'server_error' | 'network_error'; message: string }
+
+export async function sendFeedback(input: FeedbackInput): Promise<FeedbackResponse> {
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const data = (await res.json().catch(() => null)) as FeedbackResponse | null
+    if (data && typeof data.ok === 'boolean') return data
+    return { ok: false, reason: 'server_error', message: '저장하지 못했어요. 잠시 뒤 다시 보내 주세요.' }
+  } catch {
+    return { ok: false, reason: 'network_error', message: '서버까지 닿지 않았어요. 연결을 확인하고 다시 보내 주세요.' }
+  }
+}

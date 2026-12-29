@@ -46,7 +46,17 @@
   color: var(--sub);
 }
 
+.topbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
 .topbar__link {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
   font-size: var(--iris-font-size-detail);
   line-height: var(--iris-line-height-detail);
   color: var(--sub);
