@@ -48,7 +48,8 @@
           return false // 시크릿 모드 등에서 localStorage 접근이 throw 할 수 있다
         }
       }
-      if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      // 라이브 주소에서만 기록한다. 로컬 · Vercel 미리보기 주소에서 테스트한 것은 숫자에 섞이지 않게
+      if (location.hostname === 'gitmate-navy.vercel.app') {
         gtag('js', new Date())
         // 해시 라우팅이라 자동 페이지뷰는 끄고, 라우트가 바뀔 때마다 직접 보낸다.
         //
